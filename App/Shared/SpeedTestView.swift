@@ -28,6 +28,16 @@ struct SpeedTestView: View {
     @AppStorage("warnsBeforeMeteredTest") private var warnsBeforeMeteredTest = true
     /// A manual tap parked on the metered-link confirmation.
     @State private var confirmingMeteredStart = false
+    /// Set once the person has read the privacy notice, which comes before
+    /// the first test, automatic or not: as on speed.cloudflare.com, running
+    /// a test shares their IP address with Cloudflare.
+    @AppStorage("acknowledgedSpeedTestPrivacy") private var acknowledgedPrivacy = false
+    /// The privacy notice on screen, and why it was opened.
+    @State private var privacyNotice: PrivacyNoticeReason?
+    /// What to do once the notice has closed after Continue. Run from the
+    /// sheet's `onDismiss`, so a metered-link confirmation never tries to
+    /// present while the sheet is still going away.
+    @State private var startAfterPrivacyNotice: PrivacyNoticeReason?
     /// Shown only on request: a TV in a shared room and screen shares
     /// shouldn't put the address on display.
     @State private var revealsIP = false
@@ -107,11 +117,12 @@ struct SpeedTestView: View {
                     Menu {
                         Toggle("Start Tests Automatically", isOn: $startsAutomatically)
                         Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
-                        #if !os(tvOS)
                         Section("Not affiliated with Cloudflare") {
-                            Link("Privacy Policy", destination: URL(string: "https://speed-ios-website.aashishvanand.workers.dev/privacy")!)
+                            Button("Privacy and Speed Test") { privacyNotice = .review }
+                            #if !os(tvOS)
+                            Link("Privacy Policy", destination: PrivacyNoticeView.appPrivacyPolicy)
+                            #endif
                         }
-                        #endif
                     } label: {
                         Label("Options", systemImage: "ellipsis.circle")
                     }
@@ -135,6 +146,19 @@ struct SpeedTestView: View {
             } message: {
                 Text("A full test moves as much data as this link can carry for about 16 seconds — up to around 1 GB each way on a very fast connection, far less at typical cellular speeds.")
             }
+            .sheet(item: $privacyNotice, onDismiss: continueAfterPrivacyNotice) { reason in
+                PrivacyNoticeView(asksToContinue: reason != .review) {
+                    acknowledgedPrivacy = true
+                    startAfterPrivacyNotice = reason
+                    privacyNotice = nil
+                } onClose: {
+                    privacyNotice = nil
+                }
+                #if os(macOS)
+                .frame(width: 480)
+                .frame(minHeight: 420)
+                #endif
+            }
         }
         .onChange(of: connectivity.hasResolvedPath, initial: true) { _, resolved in
             // Wait for the first real path before deciding: until then the
@@ -151,7 +175,11 @@ struct SpeedTestView: View {
             }
             #endif
             if runner.phase == .idle, startsAutomatically, connectivity.allowsAutomaticTest {
-                runner.start()
+                if acknowledgedPrivacy {
+                    runner.start()
+                } else {
+                    privacyNotice = .beforeAutomaticStart
+                }
             }
         }
         .onChange(of: runner.phase) { oldPhase, newPhase in
@@ -167,7 +195,8 @@ struct SpeedTestView: View {
             // a returning network fixes. Retrying a 429 at once would only
             // make the rate limit worse.
             guard isOnline, case .failed(let failure) = runner.phase, failure.allowsAutomaticRetry,
-                  startsAutomatically, connectivity.allowsAutomaticTest, !ScreenshotDemo.isActive else { return }
+                  startsAutomatically, connectivity.allowsAutomaticTest, acknowledgedPrivacy,
+                  !ScreenshotDemo.isActive else { return }
             runner.start()
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -551,10 +580,30 @@ struct SpeedTestView: View {
     /// A deliberate tap bypasses every automatic-start guard, so metered
     /// links get one pause before the data moves.
     private func requestStart() {
-        if needsMeteredWarning {
+        if !acknowledgedPrivacy {
+            privacyNotice = .beforeManualStart
+        } else if needsMeteredWarning {
             confirmingMeteredStart = true
         } else {
             runner.start()
+        }
+    }
+
+    /// Picks up the start the privacy notice interrupted, now it has closed.
+    /// An automatic start rechecks its guards: the link may have changed
+    /// while the notice was up.
+    private func continueAfterPrivacyNotice() {
+        guard let reason = startAfterPrivacyNotice else { return }
+        startAfterPrivacyNotice = nil
+        switch reason {
+        case .beforeAutomaticStart:
+            if runner.phase == .idle, connectivity.allowsAutomaticTest {
+                runner.start()
+            }
+        case .beforeManualStart:
+            requestStart()
+        case .review:
+            break
         }
     }
 
@@ -982,4 +1031,118 @@ private extension Color {
 #Preview {
     SpeedTestView()
         .modelContainer(HistoryStore.previewContainer())
+}
+
+// MARK: - Privacy notice
+
+/// Why the privacy notice is on screen.
+enum PrivacyNoticeReason: Identifiable {
+    /// A launch-time automatic test is waiting on it.
+    case beforeAutomaticStart
+    /// A tap on Start Test is waiting on it.
+    case beforeManualStart
+    /// Opened again from Options, to read.
+    case review
+
+    var id: Self { self }
+}
+
+/// What running a test shares, shown once before the first test, as
+/// speed.cloudflare.com does before its own. Cloudflare's wording, in
+/// short: it receives the IP address, estimates the city and country and
+/// the ISP's network from it, and truncates it.
+struct PrivacyNoticeView: View {
+    static let appPrivacyPolicy = URL(string: "https://speed-ios-website.aashishvanand.workers.dev/privacy")!
+    static let cloudflarePrivacyPolicy = URL(string: "https://www.cloudflare.com/privacypolicy/")!
+
+    /// Before a test: Continue and Not Now. From Options: just Done.
+    let asksToContinue: Bool
+    let onContinue: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Privacy and Speed Test")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text("Edge Speed measures your connection against Cloudflare's speed test servers. When you run a test, your IP address is shared with Cloudflare and processed under Cloudflare's privacy policy.")
+                Text("Cloudflare uses it to estimate your country and city and to identify your internet provider's network (ASN). Cloudflare says it truncates the address it receives, and shares only anonymized measurements, never your IP address, with its measurement partners.")
+                Text("Edge Speed itself collects nothing: your results stay on this device. Edge Speed isn't affiliated with Cloudflare.")
+                Text("A test can use a lot of data: up to around 1 GB each way on a very fast connection.")
+                    .foregroundStyle(.secondary)
+                links
+                buttons
+                    .padding(.top, 8)
+            }
+            .frame(maxWidth: 560, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder private var links: some View {
+        #if os(tvOS)
+        // tvOS can't open web pages, so give the addresses to type elsewhere.
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Cloudflare's privacy policy: cloudflare.com/privacypolicy")
+            Text("Edge Speed's privacy policy: speed-ios-website.aashishvanand.workers.dev/privacy")
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        #else
+        VStack(alignment: .leading, spacing: 8) {
+            Link("Cloudflare Privacy Policy", destination: Self.cloudflarePrivacyPolicy)
+            Link("Edge Speed Privacy Policy", destination: Self.appPrivacyPolicy)
+        }
+        #endif
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if asksToContinue {
+            VStack(spacing: 12) {
+                Button(action: onContinue) {
+                    Text("Continue")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                }
+                .buttonStyle(.glassProminent)
+                .defaultActionShortcut()
+                Button(action: onClose) {
+                    Text("Not Now")
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                }
+                .buttonStyle(.glass)
+                .cancelActionShortcut()
+            }
+        } else {
+            Button(action: onClose) {
+                Text("Done")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 24)
+            }
+            .buttonStyle(.glassProminent)
+            .defaultActionShortcut()
+        }
+    }
+}
+
+private extension View {
+    /// Return and Escape on iPad keyboards and the Mac; tvOS has no keyboard
+    /// shortcuts.
+    @ViewBuilder func defaultActionShortcut() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        keyboardShortcut(.defaultAction)
+        #endif
+    }
+
+    @ViewBuilder func cancelActionShortcut() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        keyboardShortcut(.cancelAction)
+        #endif
+    }
 }

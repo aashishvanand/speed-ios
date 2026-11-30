@@ -16,6 +16,9 @@ final class ByteCounter: Sendable {
         var total: UInt64 = 0
         var errors: UInt64 = 0
         var lastRejectedStatus: Int?
+        var accepted = 0
+        var lastTransportErrorAt: ContinuousClock.Instant?
+        var lastTransportFailure: TestFailure?
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -31,6 +34,36 @@ final class ByteCounter: Sendable {
 
     func recordError() {
         state.withLock { $0.errors += 1 }
+    }
+
+    /// A request that failed on the wire (dropped connection, timeout, no
+    /// route), as opposed to one the server answered. `LossWatch` uses when
+    /// the last one happened to tell a dead link from a slow one.
+    func recordTransportError(_ error: Error) {
+        let failure = TestFailure(probeError: error)
+        let now = ContinuousClock.now
+        state.withLock {
+            $0.errors += 1
+            $0.lastTransportErrorAt = now
+            $0.lastTransportFailure = failure
+        }
+    }
+
+    var lastTransportError: (at: ContinuousClock.Instant, failure: TestFailure)? {
+        state.withLock { state in
+            guard let at = state.lastTransportErrorAt, let failure = state.lastTransportFailure else { return nil }
+            return (at, failure)
+        }
+    }
+
+    /// A request the server answered with a 2xx, counted when its headers
+    /// arrive (a long download may still be streaming at the deadline).
+    func recordAccepted() {
+        state.withLock { $0.accepted += 1 }
+    }
+
+    var acceptedRequests: Int {
+        state.withLock { $0.accepted }
     }
 
     /// A request the server answered with a non-2xx status.
@@ -152,6 +185,7 @@ final class TransferDelegate: NSObject, URLSessionDataDelegate, Sendable {
             $0.response = http
             $0.rejected = !ok
         }
+        if ok { counter.recordAccepted() }
         onResponse(response)
         // Don't read an error page's body at all.
         completionHandler(ok ? .allow : .cancel)

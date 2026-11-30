@@ -125,6 +125,127 @@ struct HTTPErrorTests {
         server.upload = .respond(status: status, delay: 0.01)
         #expect(await run(server) == .failed(.rejected(statusCode: status)))
     }
+
+    /// End to end, a slow refusal outlives the phase deadline. The stub
+    /// protocol can't report upload progress, so the leftover bytes the bug
+    /// needs are covered by `PhaseVerdictTests` below.
+    @Test("Slow refusals still in flight at the deadline fail the run")
+    func slowRefusalsInFlightAtDeadline() async {
+        var server = StubServer()
+        server.upload = .respond(status: 403, delay: 0.6)
+        #expect(await run(server) == .failed(.rejected(statusCode: 403)))
+    }
+}
+
+/// When a throughput phase's numbers stand as a measurement.
+@Suite("Phase verdict")
+struct PhaseVerdictTests {
+    private func outcome(bytes: UInt64, accepted: Int, rejected: Int? = nil) -> PhaseOutcome {
+        var summary = ThroughputSummary.zero
+        summary.bytes = bytes
+        summary.p90Mbps = bytes > 0 ? 0.01 : 0
+        return PhaseOutcome(summary: summary, lastRejectedStatus: rejected, acceptedRequests: accepted)
+    }
+
+    /// A refused upload still in flight when the deadline cancels it never
+    /// gets its status, so its sent bytes stay counted. If every answer was a
+    /// refusal, that leftover must not pass as a ~0 Mbps result. Found by the
+    /// Android port (`slowRefusalsStillInFlightAtTheDeadlineDontCountAsThroughput`).
+    @Test("Leftover bytes from refusals with nothing accepted fail as Test Refused")
+    func leftoverBytesFromRefusals() {
+        #expect(outcome(bytes: 48_000, accepted: 0, rejected: 403).measurementFailure == .rejected(statusCode: 403))
+    }
+
+    @Test("Some refusals among accepted requests still measure")
+    func mixedRefusals() {
+        #expect(outcome(bytes: 48_000, accepted: 3, rejected: 429).measurementFailure == nil)
+    }
+
+    @Test("Nothing moved and nothing refused fails as Connection Lost")
+    func nothingMoved() {
+        #expect(outcome(bytes: 0, accepted: 0).measurementFailure == .interrupted)
+    }
+
+    @Test("Nothing moved with a refusal reports the refusal, even after empty 2xx answers")
+    func emptyAcceptedPlusRefusal() {
+        #expect(outcome(bytes: 0, accepted: 2, rejected: 500).measurementFailure == .rejected(statusCode: 500))
+    }
+
+    @Test("A mid-phase connection loss wins over everything")
+    func lossWins() {
+        var o = outcome(bytes: 48_000, accepted: 0, rejected: 403)
+        o.failure = .interrupted
+        #expect(o.measurementFailure == .interrupted)
+    }
+}
+
+@MainActor
+@Suite("Connection lost mid-phase")
+struct ConnectionLossTests {
+    /// 3 s phases, so there's time to cut the link partway.
+    private func makeRunner(_ server: StubServer = StubServer(), networkStatus: @escaping @Sendable () -> NetworkStatus? = { nil }) -> (SpeedTestRunner, URL) {
+        let baseURL = server.install()
+        var config = SpeedTestConfig.stub(baseURL)
+        config.downloadDuration = 3
+        config.uploadDuration = 3
+        let runner = SpeedTestRunner(config: config, timing: .stub, protocolClasses: [StubProtocol.self], networkStatus: networkStatus)
+        return (runner, baseURL)
+    }
+
+    @Test("The server dropping every connection mid-download fails as Connection Lost")
+    func serverDropsMidDownload() async {
+        let (runner, url) = makeRunner()
+        defer { StubServer.uninstall(url) }
+        runner.start()
+        #expect(await waitUntil { runner.downloadSamples.count >= 3 })
+        let cut = ContinuousClock.now
+        StubServer.update(url) {
+            $0.download = .drop
+            $0.probe = .drop
+        }
+        #expect(await waitUntil { !runner.isRunning })
+        #expect(runner.phase == .failed(.interrupted))
+        #expect(runner.result == nil)
+        // Ends soon after the stall window, not at the end of the phase and
+        // the upload after it.
+        let elapsed = (ContinuousClock.now - cut).timeInterval
+        #expect(elapsed < 2, "took \(elapsed)s")
+    }
+
+    @Test("The OS reporting no network mid-upload fails as Connection Lost at once")
+    func osReportsOfflineMidUpload() async {
+        let connected = OSAllocatedUnfairLock(initialState: true)
+        let (runner, url) = makeRunner { NetworkStatus(isConnected: connected.withLock { $0 }) }
+        defer { StubServer.uninstall(url) }
+        runner.start()
+        #expect(await waitUntil { runner.uploadSamples.count >= 3 })
+        let cut = ContinuousClock.now
+        // Requests hang rather than fail, as on a link that just went quiet.
+        StubServer.update(url) {
+            $0.upload = .stall
+            $0.probe = .stall
+        }
+        connected.withLock { $0 = false }
+        #expect(await waitUntil { !runner.isRunning })
+        #expect(runner.phase == .failed(.interrupted))
+        #expect(runner.result == nil)
+        let elapsed = (ContinuousClock.now - cut).timeInterval
+        #expect(elapsed < 1.5, "took \(elapsed)s")
+    }
+
+    @Test("One dropped request on a link that keeps working still finishes")
+    func oneDropStillFinishes() async {
+        let (runner, url) = makeRunner()
+        defer { StubServer.uninstall(url) }
+        runner.start()
+        #expect(await waitUntil { runner.downloadSamples.count >= 3 })
+        let before = StubServer.current(url)?.downloadCount ?? 0
+        StubServer.update(url) { $0.dropNextDownloads = 1 }
+        #expect(await waitUntil(timeout: 15) { !runner.isRunning })
+        #expect((StubServer.current(url)?.downloadCount ?? 0) > before + 1, "the drop was never served")
+        #expect(runner.phase == .finished)
+        #expect(runner.result != nil)
+    }
 }
 
 @Suite("Latency deadlines")

@@ -5,6 +5,36 @@ Each entry is one TestFlight build of the iOS, tvOS and macOS apps, labelled
 in `project.yml`. Version 1.0 hasn't shipped to the App Store yet, so its
 store "What's New" text stays "First release."
 
+## Unreleased
+
+### Privacy
+
+- **A privacy notice now comes before the first test**, as on
+  speed.cloudflare.com: running a test shares your IP address with
+  Cloudflare, which estimates your city, country and ISP network from it.
+  No test starts, automatically or by tap, until you choose Continue; Not
+  Now leaves the app idle. Options → Privacy and Speed Test shows it again.
+  On Apple TV, which can't open web pages, the policy addresses are shown as
+  text.
+
+### Engine
+
+- **Losing the connection partway through a test now ends it as "Connection
+  Lost"**, as speed.cloudflare.com and Speedtest by Ookla do. Before, only a
+  phase that moved no bytes at all failed, so a cut partway through finished
+  with a result built from the seconds before it. A phase now fails at once
+  when the system reports no network path (`NWPathMonitor`), or after 3 s
+  without data following a failed request; a single dropped request on a
+  working link still finishes. If the path is down because data is turned off
+  for the app, it fails as "Data Not Allowed". Ported from the Android app,
+  with the same three tests (`ConnectionLossTests`).
+- **An upload the server refuses now always ends as "Test Refused"**, never
+  as a ~0 Mbps result. A refused request still in flight when the phase ended
+  never got its status, so its sent bytes stayed counted and the phase passed
+  as a measurement. A phase now fails with the refusal whenever the server
+  accepted none of its requests. Ported from the Android app
+  (`PhaseVerdictTests`).
+
 ## 1.0 (2) — 2026-11-25
 
 ### Accessibility

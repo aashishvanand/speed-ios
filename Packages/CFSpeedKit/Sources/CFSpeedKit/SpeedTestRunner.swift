@@ -34,6 +34,9 @@ public final class SpeedTestRunner {
     private let config: SpeedTestConfig
     private let timing: Timing
     private let makeClient: @MainActor (SpeedTestConfig) -> CloudflareClient
+    /// Where phases read the OS's network status. `nil` watches the real
+    /// path for the length of each run; tests pass their own.
+    private let networkStatus: (@Sendable () -> NetworkStatus?)?
 
     /// Engine timings that tests shrink. Production always uses `.default`.
     struct Timing: Sendable {
@@ -44,6 +47,9 @@ public final class SpeedTestRunner {
         /// publishing without it. Metadata has had the whole test to arrive,
         /// so this only matters when something is stalled.
         var metadataGrace: Duration = .seconds(2)
+        /// How long a phase waits without a byte, after a failed request,
+        /// before calling the connection lost (see `LossWatch`).
+        var stallSeconds: TimeInterval = LossWatch.default.stallSeconds
 
         static let `default` = Timing()
     }
@@ -69,13 +75,16 @@ public final class SpeedTestRunner {
     private static var cachedLocations: [ColoLocation]?
 
     public convenience init(config: SpeedTestConfig = .default) {
-        self.init(config: config, timing: .default, protocolClasses: nil)
+        self.init(config: config, timing: .default, protocolClasses: nil, networkStatus: nil)
     }
 
-    /// Test hook: shorter timings, and a session routed through stub protocols.
-    init(config: SpeedTestConfig, timing: Timing, protocolClasses: [AnyClass]?) {
+    /// Test hook: shorter timings, a session routed through stub protocols,
+    /// and a fake network status (none by default, so tests don't depend on
+    /// the machine's real network).
+    init(config: SpeedTestConfig, timing: Timing, protocolClasses: [AnyClass]?, networkStatus: (@Sendable () -> NetworkStatus?)? = { nil }) {
         self.config = config.sanitized()
         self.timing = timing
+        self.networkStatus = networkStatus
         self.makeClient = { config in
             CloudflareClient(baseURL: config.baseURL, concurrency: config.concurrency, protocolClasses: protocolClasses)
         }
@@ -149,6 +158,13 @@ public final class SpeedTestRunner {
         guard isCurrent(id) else { return }
         let client = makeClient(config)
         defer { client.invalidate() }
+        let lossWatch: LossWatch
+        if let networkStatus {
+            lossWatch = LossWatch(networkStatus: networkStatus, stallSeconds: timing.stallSeconds)
+        } else {
+            let path = PathSnapshot()
+            lossWatch = LossWatch(networkStatus: { path.status }, stallSeconds: timing.stallSeconds)
+        }
 
         // Engine callbacks fire off the main actor. Funnel them through one
         // FIFO stream drained by one main-actor task, so ticks apply in the
@@ -191,15 +207,21 @@ public final class SpeedTestRunner {
         defer { locationsTask.cancel() }
 
         phase = .download
-        async let downloadResult = runDownloadPhase(client: client, config: config) { meta in
-            sink.yield(.headerMeta(meta))
-        } onTick: { mbps, _ in
+        async let downloadResult = runDownloadPhase(
+            client: client,
+            config: config,
+            onMeta: { meta in sink.yield(.headerMeta(meta)) },
+            lossWatch: lossWatch
+        ) { mbps, _ in
             sink.yield(.download(mbps))
         }
         async let downloadLoadedLatency = runLoadedLatencyProbes(client: client, duration: config.downloadDuration) { ms in
             sink.yield(.latency(ms))
         }
-        let (download, dlLatency) = await (downloadResult, downloadLoadedLatency)
+        // Checked before waiting for the loaded probes: a phase that lost
+        // its connection stops early, and the probes would otherwise run on
+        // to the end of the phase. (Leaving scope cancels them.)
+        let download = await downloadResult
         guard isCurrent(id) else { return }
 
         // Latency worked a moment ago, so a phase that moved no bytes at all
@@ -210,21 +232,25 @@ public final class SpeedTestRunner {
             phase = .failed(failure)
             return
         }
+        let dlLatency = await downloadLoadedLatency
+        guard isCurrent(id) else { return }
 
         phase = .upload
-        async let uploadResult = runUploadPhase(client: client, config: config) { mbps, _ in
+        async let uploadResult = runUploadPhase(client: client, config: config, lossWatch: lossWatch) { mbps, _ in
             sink.yield(.upload(mbps))
         }
         async let uploadLoadedLatency = runLoadedLatencyProbes(client: client, duration: config.uploadDuration) { ms in
             sink.yield(.latency(ms))
         }
-        let (upload, ulLatency) = await (uploadResult, uploadLoadedLatency)
+        let upload = await uploadResult
         guard isCurrent(id) else { return }
 
         if let failure = Self.failure(for: upload) {
             phase = .failed(failure)
             return
         }
+        let ulLatency = await uploadLoadedLatency
+        guard isCurrent(id) else { return }
 
         // Publish with whatever metadata has landed. Anything still in flight
         // gets a short, real grace period, then is cancelled. (Awaiting a
@@ -258,11 +284,7 @@ public final class SpeedTestRunner {
 
     /// Why a throughput phase can't stand as a measurement, or nil if it can.
     private static func failure(for outcome: PhaseOutcome) -> TestFailure? {
-        guard outcome.summary.bytes == 0 else { return nil }
-        if let status = outcome.lastRejectedStatus {
-            return .rejected(statusCode: status)
-        }
-        return .interrupted
+        outcome.measurementFailure
     }
 
     private func apply(_ event: Event) {
