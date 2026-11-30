@@ -5,7 +5,7 @@ Each entry is one TestFlight build of the iOS, tvOS and macOS apps, labelled
 in `project.yml`. Version 1.0 hasn't shipped to the App Store yet, so its
 store "What's New" text stays "First release."
 
-## Unreleased
+## 1.0 (3) — 2026-11-30
 
 ### Privacy
 
@@ -34,6 +34,15 @@ store "What's New" text stays "First release."
   as a measurement. A phase now fails with the refusal whenever the server
   accepted none of its requests. Ported from the Android app
   (`PhaseVerdictTests`).
+
+### TestFlight: what to test
+
+```
+- Delete and reinstall (or a fresh install): the privacy notice should appear before the first test, whether it starts automatically or you tap Start. Not Now should leave the app idle; Continue should start the test.
+- Options → Privacy and Speed Test should show the notice again with just Done. Check the policy links open (on Apple TV they appear as text).
+- Turn on Airplane Mode or switch off Wi-Fi partway through a test: it should end as "Connection Lost", not show a result.
+- Turn off Mobile Data for Edge Speed in Settings and start a test on cellular: it should end as "Data Not Allowed".
+```
 
 ## 1.0 (2) — 2026-11-25
 
