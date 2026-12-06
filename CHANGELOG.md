@@ -5,6 +5,60 @@ Each entry is one TestFlight build of the iOS, tvOS and macOS apps, labelled
 in `project.yml`. Version 1.0 hasn't shipped to the App Store yet, so its
 store "What's New" text stays "First release."
 
+## 1.0 (4) — 2026-12-06
+
+### Apple TV
+
+- **A whole result fits on one screen.** The numbers and Test Again sit on
+  the left, Network Quality, Server Location and Latency Measurements on
+  the right, so nothing is below the fold.
+- **History opens full screen.** It was a narrow card the result screen
+  showed through, which overlapped the text; now every row shows download,
+  upload, latency and jitter on one line.
+- **History and Options show their full names.** They moved from the nav
+  bar, which cut them to "Hi…ry" and "O…ns", into the page beside the
+  title.
+
+### Mac
+
+- **The window resizes like a browser window.** It can no longer shrink to
+  its title bar (minimum 420×612), and once it's wider than 820 pt the
+  results move into a second column beside the numbers, as on iPad.
+- **Start Test and Test Again are Liquid Glass capsules**, like the cards
+  and toolbar buttons, instead of a flat blue push button.
+
+### iPhone
+
+- **The screen stays awake while a test runs**, so a slow test isn't
+  cancelled by auto-lock near the end.
+
+### Engine
+
+- **Uploads on fast connections measure higher, closer to the link's real
+  speed.** Upload requests now grow toward about one second of transfer
+  each (5 MB up to 50 MB), as downloads already did; a fixed 5 MB body let
+  per-request overhead understate fast uplinks.
+- **Latency probes can't be made to read an unbounded reply**: at most
+  16 KB of body is read; the timing is unchanged.
+
+### Privacy and security
+
+- **The privacy manifest declares UserDefaults** (reason `CA92.1`, the
+  app's own settings), as App Store upload requires.
+- **Exported CSV files are safe to open in a spreadsheet**: a network name
+  starting with `=`, `+`, `-` or `@` is written as text, not run as a
+  formula.
+
+### TestFlight: what to test
+
+```
+- Apple TV: after a test, the whole result should fit on screen with no scrolling. Open History: it should fill the screen with nothing showing through, and the History and Options buttons should read in full.
+- Mac: drag the window as small as it goes; the numbers and Test Again should stay visible. Widen it past about 820 pt after a test: the cards should move into a second column beside the numbers.
+- iPhone with Auto-Lock at 30 seconds: start a test and don't touch the phone; it should finish without the screen locking, and lock normally afterwards.
+- Fast connection (ideally 500 Mbps+ upload): compare upload with speed.cloudflare.com in a browser; it should be closer than in build 3.
+- History → Export on iPhone or Mac: the CSV should open cleanly in Numbers or Excel.
+```
+
 ## 1.0 (3) — 2026-11-30
 
 ### Privacy
