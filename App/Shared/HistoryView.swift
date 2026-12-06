@@ -60,13 +60,19 @@ struct HistoryView: View {
                     }
                 }
             }
+            #if os(tvOS)
+            // Full screen on tvOS; rows stretched across a whole TV would
+            // put the date a long way from the connection it belongs to.
+            .frame(maxWidth: 1200)
+            .frame(maxWidth: .infinity)
+            #endif
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     #if os(tvOS)
                     // tvOS crushes a nav-bar title between Done and Clear
                     // All down to "•••", so the title lives in the content.
                     Text("History")
-                        .font(.title2.bold())
+                        .font(.title.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.bottom, 12)
                     #endif
@@ -113,6 +119,11 @@ struct HistoryView: View {
             }
             #endif
         }
+        #if os(tvOS)
+        // A tvOS full-screen cover is see-through; without this the result
+        // screen reads through the rows.
+        .background(Color.black.ignoresSafeArea())
+        #endif
     }
 
     /// Edge Speed borrows Cloudflare's name and colour, so say plainly that

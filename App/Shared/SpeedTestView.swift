@@ -48,6 +48,12 @@ struct SpeedTestView: View {
     @State private var resumeWhenActive = false
     /// Width of the scrollable area, which decides between one and two columns.
     @State private var availableWidth: CGFloat = 0
+    /// Height of the header, so the second column's cards can start level
+    /// with the hero card whatever the platform's fonts or text size.
+    @State private var headerHeight: CGFloat = 0
+    /// tvOS: lets the action button, not History in the top corner, take
+    /// focus when the screen opens.
+    @Namespace private var focusNamespace
 
     var body: some View {
         NavigationStack {
@@ -56,10 +62,13 @@ struct SpeedTestView: View {
 
                 ScrollView {
                     Group {
+                        #if os(tvOS)
+                        tvLayout
+                        #else
                         if usesTwoColumns, let result = runner.result {
                             // Wide screens (an unfolded iPhone Duo, iPad in
-                            // landscape): results beside the numbers rather
-                            // than below the fold.
+                            // landscape, a stretched Mac window): results
+                            // beside the numbers rather than below the fold.
                             HStack(alignment: .top, spacing: 24) {
                                 // Each column keeps its natural height. An
                                 // HStack offers both columns the taller one's
@@ -72,7 +81,7 @@ struct SpeedTestView: View {
                                     .frame(maxWidth: 560)
                                     // Line the cards up with the hero card,
                                     // not with the header above it.
-                                    .padding(.top, 72)
+                                    .padding(.top, headerHeight + 28)
                             }
                             .frame(maxWidth: 1144)
                         } else {
@@ -85,6 +94,7 @@ struct SpeedTestView: View {
                             // Readable line lengths on iPad and wide Mac windows.
                             .frame(maxWidth: 640)
                         }
+                        #endif
                     }
                     .frame(maxWidth: .infinity)
                     .padding(20)
@@ -98,36 +108,21 @@ struct SpeedTestView: View {
                     availableWidth = width
                 }
             }
+            #if !os(tvOS)
+            // tvOS squeezes nav-bar labels to "Hi…ry" and "O…ns", so there
+            // the buttons sit in the page itself (see `tvLayout`).
             .toolbar {
-                ToolbarItem(placement: historyButtonPlacement) {
-                    Button {
-                        showHistory = true
-                    } label: {
-                        // A real Label even on tvOS: the nav bar names items
-                        // from the Label title and ignores explicit
-                        // accessibility labels, so icon-only items would
-                        // read as the symbol's auto-description ("Clock
-                        // with a counterclockwise triangle-headed arrow…").
-                        // The title truncates behind an open sheet, a
-                        // cosmetic quirk noted in TODO.
-                        Label("History", systemImage: "clock.arrow.circlepath")
-                    }
-                }
-                ToolbarItem(placement: historyButtonPlacement) {
-                    Menu {
-                        Toggle("Start Tests Automatically", isOn: $startsAutomatically)
-                        Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
-                        Section("Not affiliated with Cloudflare") {
-                            Button("Privacy and Speed Test") { privacyNotice = .review }
-                            #if !os(tvOS)
-                            Link("Privacy Policy", destination: PrivacyNoticeView.appPrivacyPolicy)
-                            #endif
-                        }
-                    } label: {
-                        Label("Options", systemImage: "ellipsis.circle")
-                    }
-                }
+                ToolbarItem(placement: historyButtonPlacement) { historyButton }
+                ToolbarItem(placement: historyButtonPlacement) { optionsMenu }
             }
+            #endif
+            #if os(tvOS)
+            // A tvOS sheet is a narrow glass card the result screen shows
+            // through; full screen gives every row its numbers side by side.
+            .fullScreenCover(isPresented: $showHistory) {
+                HistoryView()
+            }
+            #else
             .sheet(isPresented: $showHistory) {
                 HistoryView()
                     #if os(macOS)
@@ -136,6 +131,7 @@ struct SpeedTestView: View {
                     .frame(minWidth: 460, idealWidth: 520, minHeight: 480, idealHeight: 600)
                     #endif
             }
+            #endif
             .confirmationDialog(
                 "This network may be metered",
                 isPresented: $confirmingMeteredStart,
@@ -241,23 +237,63 @@ struct SpeedTestView: View {
 
     // MARK: - Layout
 
-    /// Two columns once each can be at least as wide as a phone screen.
-    /// iOS only: tvOS is designed around one centered column, and the Mac
-    /// window sizes itself to its content, so a width-dependent layout there
-    /// would feed back into the window size.
+    /// Two columns once each can be at least as wide as a phone screen, the
+    /// way a website reflows as its window widens. Not on tvOS, which always
+    /// has the width and lays itself out in `tvLayout`. On the Mac this
+    /// relies on the window being sized by the person, not by its content
+    /// (`.contentMinSize`), or the layout would feed back into the window size.
     private var usesTwoColumns: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         availableWidth >= 820
         #else
         false
         #endif
     }
 
+    #if os(tvOS)
+    /// The header with History and Options beside it, then — once there are
+    /// results — the numbers and the cards side by side, so a whole result
+    /// fits on one TV screen without scrolling.
+    private var tvLayout: some View {
+        VStack(spacing: 28) {
+            ZStack(alignment: .trailing) {
+                header
+                    .frame(maxWidth: .infinity)
+                HStack(spacing: 20) {
+                    historyButton
+                    optionsMenu
+                }
+            }
+
+            if let result = runner.result {
+                HStack(alignment: .top, spacing: 48) {
+                    VStack(spacing: 28) { numbersAndAction }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 680)
+                    VStack(spacing: 20) { resultSections(result) }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 680)
+                }
+            } else {
+                VStack(spacing: 28) { numbersAndAction }
+                    .frame(maxWidth: 640)
+            }
+        }
+        .frame(maxWidth: 1500)
+        .focusScope(focusNamespace)
+    }
+    #endif
+
     /// Header, live numbers and the action button.
     @ViewBuilder
     private var primaryColumn: some View {
         header
+        numbersAndAction
+    }
 
+    /// The live numbers and the action button.
+    @ViewBuilder
+    private var numbersAndAction: some View {
         VStack(spacing: 16) {
             GlassEffectContainer {
                 if case .failed(let failure) = runner.phase {
@@ -338,6 +374,37 @@ struct SpeedTestView: View {
         .ignoresSafeArea()
     }
 
+    private var historyButton: some View {
+        Button {
+            showHistory = true
+        } label: {
+            // A real Label even where it shows as an icon: VoiceOver names
+            // toolbar items from the Label title, not explicit labels, so an
+            // icon-only item would read as the symbol's auto-description.
+            Label("History", systemImage: "clock.arrow.circlepath")
+        }
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            Toggle("Start Tests Automatically", isOn: $startsAutomatically)
+            Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
+            Section("Not affiliated with Cloudflare") {
+                Button("Privacy and Speed Test") { privacyNotice = .review }
+                #if !os(tvOS)
+                Link("Privacy Policy", destination: PrivacyNoticeView.appPrivacyPolicy)
+                #endif
+            }
+        } label: {
+            Label("Options", systemImage: "ellipsis.circle")
+        }
+        #if os(tvOS)
+        // In the page, a tvOS Menu's button carries no name of its own,
+        // only the Label inside it.
+        .accessibilityLabel("Options")
+        #endif
+    }
+
     private var historyButtonPlacement: ToolbarItemPlacement {
         #if os(macOS)
         .automatic
@@ -368,6 +435,11 @@ struct SpeedTestView: View {
                     .contentTransition(reduceMotion ? .identity : .opacity)
                     .animation(reduceMotion ? nil : .easeInOut, value: text)
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { height in
+            headerHeight = height
         }
     }
 
@@ -574,7 +646,11 @@ struct SpeedTestView: View {
                     .frame(maxWidth: .infinity, minHeight: 24)
             }
             .buttonStyle(.glass)
+            .macGlassShape()
             .padding(.horizontal, 40)
+            #if os(tvOS)
+            .prefersDefaultFocus(in: focusNamespace)
+            #endif
         } else {
             Button(action: requestStart) {
                 Text(actionButtonTitle)
@@ -582,7 +658,11 @@ struct SpeedTestView: View {
                     .frame(maxWidth: .infinity, minHeight: 24)
             }
             .buttonStyle(.glassProminent)
+            .macGlassShape()
             .padding(.horizontal, 40)
+            #if os(tvOS)
+            .prefersDefaultFocus(in: focusNamespace)
+            #endif
         }
     }
 
@@ -1116,12 +1196,14 @@ struct PrivacyNoticeView: View {
                         .frame(maxWidth: .infinity, minHeight: 24)
                 }
                 .buttonStyle(.glassProminent)
+                .macGlassShape()
                 .defaultActionShortcut()
                 Button(action: onClose) {
                     Text("Not Now")
                         .frame(maxWidth: .infinity, minHeight: 24)
                 }
                 .buttonStyle(.glass)
+                .macGlassShape()
                 .cancelActionShortcut()
             }
         } else {
@@ -1131,12 +1213,25 @@ struct PrivacyNoticeView: View {
                     .frame(maxWidth: .infinity, minHeight: 24)
             }
             .buttonStyle(.glassProminent)
+            .macGlassShape()
             .defaultActionShortcut()
         }
     }
 }
 
 private extension View {
+    /// On macOS the glass button styles otherwise fall back to a flat,
+    /// small-radius push button; a capsule at extra-large size is the Liquid
+    /// Glass button iOS draws by default.
+    @ViewBuilder func macGlassShape() -> some View {
+        #if os(macOS)
+        buttonBorderShape(.capsule)
+            .controlSize(.extraLarge)
+        #else
+        self
+        #endif
+    }
+
     /// Return and Escape on iPad keyboards and the Mac; tvOS has no keyboard
     /// shortcuts.
     @ViewBuilder func defaultActionShortcut() -> some View {
