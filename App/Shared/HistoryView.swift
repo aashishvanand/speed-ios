@@ -109,7 +109,7 @@ struct HistoryView: View {
             }
             #if !os(tvOS)
             .task(id: entries.count) {
-                exportURL = try? writeCSVFile(named: "Edge Speed History.csv", historyCSV(entries))
+                exportURL = try? writeCSVFile(named: "Edge Speed History.csv", HistoryCSV.csv(entries))
             }
             #endif
         }
@@ -283,7 +283,7 @@ private struct HistoryDetailView: View {
         #endif
         #if !os(tvOS)
         .task {
-            exportURL = try? writeCSVFile(named: "Edge Speed Result.csv", historyCSV([entry]))
+            exportURL = try? writeCSVFile(named: "Edge Speed Result.csv", HistoryCSV.csv([entry]))
         }
         .toolbar {
             if let exportURL {
@@ -335,34 +335,6 @@ private func writeCSVFile(named filename: String, _ csv: String) throws -> URL {
     }
     try data.write(to: url, options: .atomic)
     return url
-}
-
-/// CSV of `entries`, oldest first so a spreadsheet reads it as a timeline.
-/// Free text (ISP names like "Acme, Inc.") is escaped per RFC 4180.
-private func historyCSV(_ entries: [TestHistoryEntry]) -> String {
-    let formatter = ISO8601DateFormatter()
-    var lines = ["date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp"]
-    for entry in entries.reversed() {
-        lines.append(
-            [
-                formatter.string(from: entry.date),
-                entry.connectionType.displayName,
-                String(entry.downloadMbps),
-                String(entry.uploadMbps),
-                String(entry.pingMs),
-                entry.jitterMs.map { String($0) } ?? "",
-                entry.ispName ?? ""
-            ]
-            .map(escapeCSVField)
-            .joined(separator: ",")
-        )
-    }
-    return lines.joined(separator: "\n")
-}
-
-private func escapeCSVField(_ field: String) -> String {
-    guard field.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) else { return field }
-    return "\"\(field.replacingOccurrences(of: "\"", with: "\"\""))\""
 }
 
 #Preview {

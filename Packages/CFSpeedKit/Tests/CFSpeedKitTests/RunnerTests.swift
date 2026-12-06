@@ -421,3 +421,80 @@ struct DownloadRequestSizeTests {
         #expect(next == floor)
     }
 }
+
+@Suite("Upload request sizing")
+struct UploadRequestSizeTests {
+    let floor = 5_000_000
+    let ceiling = SpeedTestConfig.maxUploadBytesPerRequest
+
+    @Test func growsToAboutOneSecondOfTransfer() {
+        // 5 MB in 0.25 s is 20 MB/s, so the next body is ~20 MB.
+        let next = nextUploadRequestSize(requested: floor, sent: 5_000_000, elapsed: 0.25, floor: floor, ceiling: ceiling)
+        #expect(next == 20_000_000)
+    }
+
+    @Test func neverDropsBelowTheConfiguredSize() {
+        let next = nextUploadRequestSize(requested: floor, sent: 5_000_000, elapsed: 4, floor: floor, ceiling: ceiling)
+        #expect(next == floor)
+    }
+
+    @Test func shrinksBackWhenTheLinkSlows() {
+        let next = nextUploadRequestSize(requested: 40_000_000, sent: 40_000_000, elapsed: 4, floor: floor, ceiling: ceiling)
+        #expect(next == 10_000_000)
+    }
+
+    @Test func capsAtTheSharedBuffer() {
+        let next = nextUploadRequestSize(requested: floor, sent: 5_000_000, elapsed: 0.001, floor: floor, ceiling: ceiling)
+        #expect(next == ceiling)
+    }
+
+    @Test func ignoresAPartialBody() {
+        let next = nextUploadRequestSize(requested: floor, sent: 1_000_000, elapsed: 0.001, floor: floor, ceiling: ceiling)
+        #expect(next == floor)
+    }
+}
+
+@Suite("Latency probe")
+struct LatencyProbeTests {
+    private func client(_ server: StubServer) -> (CloudflareClient, URL) {
+        let baseURL = server.install()
+        return (CloudflareClient(baseURL: baseURL, concurrency: 1, protocolClasses: [StubProtocol.self]), baseURL)
+    }
+
+    @Test func measuresAnEmptyReply() async throws {
+        let (client, baseURL) = client(StubServer())
+        defer { StubServer.uninstall(baseURL); client.invalidate() }
+        let ms = try await client.probeLatencyMs()
+        #expect(ms >= 0 && ms < 1000)
+    }
+
+    @Test func stillMeasuresWhenTheBodyIsOversized() async throws {
+        var server = StubServer()
+        server.probe = .respond(status: 200, body: Data(count: 4 * 1024 * 1024), delay: 0.005)
+        let (client, baseURL) = client(server)
+        defer { StubServer.uninstall(baseURL); client.invalidate() }
+        // The reply is cut off past the cap, but the timing was already in.
+        let ms = try await client.probeLatencyMs()
+        #expect(ms >= 0 && ms < 1000)
+    }
+
+    @Test func throwsTheStatusOfARefusal() async {
+        var server = StubServer()
+        server.probe = .respond(status: 429, body: Data("slow down".utf8))
+        let (client, baseURL) = client(server)
+        defer { StubServer.uninstall(baseURL); client.invalidate() }
+        await #expect(throws: HTTPStatusError(statusCode: 429)) {
+            try await client.probeLatencyMs()
+        }
+    }
+
+    @Test func throwsTheTransportError() async {
+        var server = StubServer()
+        server.probe = .drop
+        let (client, baseURL) = client(server)
+        defer { StubServer.uninstall(baseURL); client.invalidate() }
+        await #expect(throws: URLError.self) {
+            try await client.probeLatencyMs()
+        }
+    }
+}

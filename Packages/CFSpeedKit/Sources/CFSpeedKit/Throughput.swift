@@ -152,10 +152,24 @@ let targetDownloadRequestSeconds: TimeInterval = 1
 /// says nothing about the link's rate. Never drops below `floor` (the
 /// configured size) or rises past `SpeedTestConfig.maxDownloadBytesPerRequest`.
 func nextDownloadRequestSize(requested: Int, received: UInt64, elapsed: TimeInterval, floor: Int) -> Int {
-    guard received >= UInt64(requested), elapsed > 0, elapsed.isFinite else { return requested }
-    let bytesPerSecond = Double(received) / elapsed
+    nextRequestSize(requested: requested, transferred: received, elapsed: elapsed, floor: floor, ceiling: SpeedTestConfig.maxDownloadBytesPerRequest)
+}
+
+/// Size of a worker's next upload body, by the same rule as downloads: about
+/// `targetDownloadRequestSeconds` at the last request's rate. On a fast
+/// uplink a fixed 5 MB body takes a few milliseconds, so the request's round
+/// trip and setup become a large share of each one and understate the
+/// result. Never below `floor` (the configured size) or past `ceiling`, the
+/// shared buffer every worker slices its body from.
+func nextUploadRequestSize(requested: Int, sent: UInt64, elapsed: TimeInterval, floor: Int, ceiling: Int) -> Int {
+    nextRequestSize(requested: requested, transferred: sent, elapsed: elapsed, floor: floor, ceiling: ceiling)
+}
+
+private func nextRequestSize(requested: Int, transferred: UInt64, elapsed: TimeInterval, floor: Int, ceiling: Int) -> Int {
+    guard transferred >= UInt64(requested), elapsed > 0, elapsed.isFinite else { return requested }
+    let bytesPerSecond = Double(transferred) / elapsed
     let target = bytesPerSecond * targetDownloadRequestSeconds
-    let ceiling = SpeedTestConfig.maxDownloadBytesPerRequest
+    let floor = min(floor, ceiling)
     guard target.isFinite else { return ceiling }
     return min(max(Int(min(target, Double(ceiling))), floor), ceiling)
 }
@@ -167,8 +181,13 @@ func runUploadPhase(
     lossWatch: LossWatch = .default,
     onTick: @escaping @Sendable (Double, UInt64) -> Void
 ) async -> PhaseOutcome {
-    // One zero-filled buffer shared (copy-on-write) by every request.
-    let body = Data(count: config.uploadBytesPerRequest)
+    // One zero-filled buffer shared by every request; each body is a
+    // prefix of it, which shares the storage rather than copying. It's
+    // allocated at the ceiling, but calloc'd pages that are only read stay
+    // the shared zero page, so a slow link never pays for the full size.
+    let floor = config.uploadBytesPerRequest
+    let ceiling = max(floor, SpeedTestConfig.maxUploadBytesPerRequest)
+    let buffer = Data(count: ceiling)
     return await measureThroughput(
         concurrency: config.concurrency,
         duration: config.uploadDuration,
@@ -176,14 +195,26 @@ func runUploadPhase(
         lossWatch: lossWatch,
         onTick: onTick
     ) { counter in
+        var requestBytes = floor
         while !Task.isCancelled {
             var request = URLRequest(url: client.upURL())
             request.httpMethod = "POST"
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            let body = buffer.prefix(requestBytes)
             let task = client.session.uploadTask(with: request, from: body)
+            let started = ContinuousClock.now
             let delegate = TransferDelegate(direction: .upload(bodyLength: UInt64(body.count)), counter: counter)
             do {
                 let outcome = try await runTransfer(task, delegate: delegate)
+                if outcome.response?.isSuccess == true {
+                    requestBytes = nextUploadRequestSize(
+                        requested: requestBytes,
+                        sent: outcome.bytesSent,
+                        elapsed: (ContinuousClock.now - started).timeInterval,
+                        floor: floor,
+                        ceiling: ceiling
+                    )
+                }
                 if let status = outcome.rejectedStatus {
                     // The server refused the body, so what we sent wasn't
                     // throughput. Take it back out of the total.

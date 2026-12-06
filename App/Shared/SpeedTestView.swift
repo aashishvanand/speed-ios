@@ -187,6 +187,15 @@ struct SpeedTestView: View {
             guard newPhase == .finished, let result = runner.result, !ScreenshotDemo.isActive else { return }
             saveHistoryEntry(for: result)
         }
+        #if os(iOS)
+        .onChange(of: runner.isRunning) { _, running in
+            // A slow run can take 30 s or more (latency budget plus two 8 s
+            // phases), as long as the shortest auto-lock; locking backgrounds
+            // the app, which cancels the run. Stay awake only while it runs:
+            // finish, cancel and background all end it.
+            UIApplication.shared.isIdleTimerDisabled = running
+        }
+        #endif
         .onChange(of: connectivity.isOnline) { _, isOnline in
             // Coming back online after a failed run is the moment the user
             // wants a result, so pick the test back up rather than making
