@@ -19,6 +19,7 @@ final class ByteCounter: Sendable {
         var accepted = 0
         var lastTransportErrorAt: ContinuousClock.Instant?
         var lastTransportFailure: TestFailure?
+        var lastResponseAt: ContinuousClock.Instant?
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -59,7 +60,11 @@ final class ByteCounter: Sendable {
     /// A request the server answered with a 2xx, counted when its headers
     /// arrive (a long download may still be streaming at the deadline).
     func recordAccepted() {
-        state.withLock { $0.accepted += 1 }
+        let now = ContinuousClock.now
+        state.withLock {
+            $0.accepted += 1
+            $0.lastResponseAt = now
+        }
     }
 
     var acceptedRequests: Int {
@@ -68,10 +73,19 @@ final class ByteCounter: Sendable {
 
     /// A request the server answered with a non-2xx status.
     func recordRejection(status: Int) {
+        let now = ContinuousClock.now
         state.withLock {
             $0.errors += 1
             $0.lastRejectedStatus = status
+            $0.lastResponseAt = now
         }
+    }
+
+    /// When the server last answered a request, 2xx or not. A transport
+    /// error older than this no longer means the link is down: the server
+    /// has been reached since.
+    var lastResponseAt: ContinuousClock.Instant? {
+        state.withLock { $0.lastResponseAt }
     }
 
     func snapshot() -> (total: UInt64, errors: UInt64) {

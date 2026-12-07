@@ -59,10 +59,9 @@ final class MacAccessibilityUITests: XCTestCase {
         XCTAssertTrue(text(app, "Your network, Example Fiber (AS64500)").exists)
 
         // The IP is a deliberate reveal: named, but hidden until asked.
-        let ip = app.buttons["Your IP"]
-        XCTAssertTrue(ip.exists)
-        let ipValue = ip.value as? String
-        XCTAssertEqual(ipValue, "Hidden")
+        // macOS drops a combined element's value, so the state rides in
+        // the label.
+        XCTAssertTrue(element(app, "Your IP, Hidden").exists)
 
         // Every control is named.
         XCTAssertTrue(app.buttons["Test Again"].exists)

@@ -26,6 +26,11 @@ final class TVRemoteUITests: XCTestCase {
         element.exists && element.frame.maxY > 0 && element.frame.minY < app.frame.height
     }
 
+    /// True when the element's whole frame lies inside the screen.
+    private func isFullyOnScreen(_ element: XCUIElement, of app: XCUIApplication) -> Bool {
+        element.exists && element.frame.minY >= 0 && element.frame.maxY <= app.frame.height
+    }
+
     func testToolbarButtonsAreNamed() {
         let app = launch("result")
         // In the page rather than the nav bar, which truncated them to
@@ -39,8 +44,12 @@ final class TVRemoteUITests: XCTestCase {
 
         // Two columns: the numbers on the left, every result card on the
         // right, with nothing below the fold.
+        // The whole card, not just its heading: a card that grew past the
+        // fold would keep its title in view while clipping its rows.
         for card in ["Network Quality", "Server Location", "Latency Measurements"] {
-            XCTAssertTrue(isOnScreen(app.staticTexts[card], of: app), "\(card) must be on screen without scrolling")
+            let element = app.descendants(matching: .any)["ResultCard.\(card)"]
+            XCTAssertTrue(element.waitForExistence(timeout: 5), "\(card) card must exist")
+            XCTAssertTrue(isFullyOnScreen(element, of: app), "\(card) must fit on screen without scrolling (frame \(element.frame))")
         }
         XCTAssertTrue(isOnScreen(app.buttons["Test Again"], of: app))
     }

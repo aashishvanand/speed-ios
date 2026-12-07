@@ -78,7 +78,10 @@ public enum HistoryCSV {
     /// RFC 4180: quote a field containing a comma, quote or line break, and
     /// double any quotes inside it.
     static func escape(_ field: String) -> String {
-        guard field.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return field }
+        // Scalars, not Characters: Swift reads "\r\n" as one Character that
+        // equals neither "\r" nor "\n", and a comma or quote followed by a
+        // combining mark is one Character too.
+        guard field.unicodeScalars.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return field }
         return "\"\(field.replacingOccurrences(of: "\"", with: "\"\""))\""
     }
 }

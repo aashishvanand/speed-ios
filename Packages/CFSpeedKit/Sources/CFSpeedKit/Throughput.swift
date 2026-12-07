@@ -60,13 +60,23 @@ struct LossWatch: Sendable {
 
     /// Why the phase should stop now, or nil to keep going.
     func failure(counter: ByteCounter, movedBytes: Bool, lastProgress: ContinuousClock.Instant, now: ContinuousClock.Instant) -> TestFailure? {
-        let error = counter.lastTransportError
-        let errorSinceProgress = error.map { $0.at >= lastProgress } ?? false
+        // A transport error counts only while nothing has superseded it: no
+        // byte has moved since, and the server hasn't answered a request
+        // since (a 429 after a dropped request proves the link is up).
+        let lastResponse = counter.lastResponseAt
+        let liveError = counter.lastTransportError.flatMap { error in
+            let afterProgress = error.at >= lastProgress
+            let afterResponse = lastResponse.map { error.at > $0 } ?? true
+            return afterProgress && afterResponse ? error : nil
+        }
+        let errorSinceProgress = liveError != nil
         let status = networkStatus()
         let lost = status.map { !$0.isConnected && (!movedBytes || errorSinceProgress) } ?? false
         let stalled = errorSinceProgress && (now - lastProgress).timeInterval >= stallSeconds
         guard lost || stalled else { return nil }
-        if status?.isBlocked == true || error?.failure == .dataNotAllowed { return .dataNotAllowed }
+        // Only a live error names the cause; one the link recovered from
+        // says nothing about a later loss.
+        if status?.isBlocked == true || liveError?.failure == .dataNotAllowed { return .dataNotAllowed }
         return .interrupted
     }
 }

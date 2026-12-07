@@ -545,8 +545,9 @@ struct SpeedTestView: View {
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Your IP")
-        .accessibilityValue(revealsIP ? ip : "Hidden")
+        // macOS drops the value of a combined element, so the helper folds
+        // it into the label there ("Your IP, Hidden").
+        .accessibilityLabelAndValue(String(localized: "Your IP"), revealsIP ? ip : String(localized: "Hidden"))
         .accessibilityHint(revealsIP ? "Hides the address" : "Shows the address")
     }
 
@@ -626,6 +627,12 @@ struct SpeedTestView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         #if os(tvOS)
+        // A container, so the tvOS UI test can check the whole card's frame,
+        // not just its heading; its rows stay individually readable. tvOS
+        // only: elsewhere the container re-exposes the accessibility-hidden
+        // MapKit view in Server Location.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("ResultCard.\(title)")
         // A tvOS ScrollView only scrolls to focusable content, so without
         // this the cards below the fold can't be reached with the remote.
         .focusable()
@@ -1155,12 +1162,18 @@ struct PrivacyNoticeView: View {
                 Text("Privacy and Speed Test")
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
+                    .remoteReadable()
                 Text("Edge Speed measures your connection against Cloudflare's speed test servers. When you run a test, your IP address is shared with Cloudflare and processed under Cloudflare's privacy policy.")
+                    .remoteReadable()
                 Text("Cloudflare uses it to estimate your country and city and to identify your internet provider's network (ASN). Cloudflare says it truncates the address it receives, and shares only anonymized measurements, never your IP address, with its measurement partners.")
+                    .remoteReadable()
                 Text("Edge Speed itself collects nothing: your results stay on this device. Edge Speed isn't affiliated with Cloudflare.")
+                    .remoteReadable()
                 Text("A test can use a lot of data: up to around 1 GB each way on a very fast connection.")
                     .foregroundStyle(.secondary)
+                    .remoteReadable()
                 links
+                    .remoteReadable()
                 buttons
                     .padding(.top, 8)
             }
@@ -1220,6 +1233,17 @@ struct PrivacyNoticeView: View {
 }
 
 private extension View {
+    /// A tvOS ScrollView only scrolls to focusable content, and the remote
+    /// moves focus only between focusable views. Without this the notice's
+    /// paragraphs above Continue could never be scrolled back into view.
+    @ViewBuilder func remoteReadable() -> some View {
+        #if os(tvOS)
+        focusable()
+        #else
+        self
+        #endif
+    }
+
     /// On macOS the glass button styles otherwise fall back to a flat,
     /// small-radius push button; a capsule at extra-large size is the Liquid
     /// Glass button iOS draws by default.

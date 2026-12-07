@@ -57,4 +57,17 @@ struct HistoryCSVTests {
     @Test func escapesCommasAndQuotesPerRFC4180() {
         #expect(lines([row(isp: "Acme, \"Inc\"")])[1].hasSuffix(",\"Acme, \"\"Inc\"\"\""))
     }
+
+    /// Swift reads "\r\n" as one Character equal to neither "\r" nor "\n",
+    /// so a Character-level check would leave this field unquoted.
+    @Test(arguments: ["Example\r\nFiber", "Example\nFiber", "Example\rFiber"])
+    func quotesEveryLineBreak(isp: String) {
+        #expect(HistoryCSV.escape(isp) == "\"\(isp)\"")
+    }
+
+    @Test func quotesACommaUnderACombiningMark() {
+        // "," + U+0301 is a single Character that isn't ",".
+        let field = "Acme,\u{301} Inc"
+        #expect(HistoryCSV.escape(field) == "\"\(field)\"")
+    }
 }
