@@ -32,6 +32,35 @@ func networkPaths() -> AsyncStream<NWPath> {
     }
 }
 
+extension NetworkStatus {
+    init(path: NWPath) {
+        isConnected = path.status == .satisfied
+        switch path.unsatisfiedReason {
+        case .cellularDenied, .wifiDenied: isBlocked = true
+        default: isBlocked = false
+        }
+    }
+}
+
+/// The latest network path, readable synchronously from any thread. A
+/// throughput phase reads it on every tick to notice the OS dropping the
+/// network mid-test. `nil` until the monitor's first update.
+final class PathSnapshot: Sendable {
+    private let monitor = NWPathMonitor()
+    private let latest = OSAllocatedUnfairLock<NetworkStatus?>(initialState: nil)
+
+    init() {
+        monitor.pathUpdateHandler = { [latest] path in
+            latest.withLock { $0 = NetworkStatus(path: path) }
+        }
+        monitor.start(queue: DispatchQueue(label: "cfspeedkit.pathsnapshot"))
+    }
+
+    var status: NetworkStatus? { latest.withLock { $0 } }
+
+    deinit { monitor.cancel() }
+}
+
 /// Live view of the interface currently carrying traffic, and whether the OS
 /// believes there's a usable path at all.
 ///

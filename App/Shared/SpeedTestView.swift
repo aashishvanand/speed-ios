@@ -9,6 +9,7 @@ struct SpeedTestView: View {
     @State private var runner = SpeedTestRunner()
     @State private var connectivity = ConnectivityMonitor()
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,6 +28,16 @@ struct SpeedTestView: View {
     @AppStorage("warnsBeforeMeteredTest") private var warnsBeforeMeteredTest = true
     /// A manual tap parked on the metered-link confirmation.
     @State private var confirmingMeteredStart = false
+    /// Set once the person has read the privacy notice, which comes before
+    /// the first test, automatic or not: as on speed.cloudflare.com, running
+    /// a test shares their IP address with Cloudflare.
+    @AppStorage("acknowledgedSpeedTestPrivacy") private var acknowledgedPrivacy = false
+    /// The privacy notice on screen, and why it was opened.
+    @State private var privacyNotice: PrivacyNoticeReason?
+    /// What to do once the notice has closed after Continue. Run from the
+    /// sheet's `onDismiss`, so a metered-link confirmation never tries to
+    /// present while the sheet is still going away.
+    @State private var startAfterPrivacyNotice: PrivacyNoticeReason?
     /// Shown only on request: a TV in a shared room and screen shares
     /// shouldn't put the address on display.
     @State private var revealsIP = false
@@ -37,6 +48,12 @@ struct SpeedTestView: View {
     @State private var resumeWhenActive = false
     /// Width of the scrollable area, which decides between one and two columns.
     @State private var availableWidth: CGFloat = 0
+    /// Height of the header, so the second column's cards can start level
+    /// with the hero card whatever the platform's fonts or text size.
+    @State private var headerHeight: CGFloat = 0
+    /// tvOS: lets the action button, not History in the top corner, take
+    /// focus when the screen opens.
+    @Namespace private var focusNamespace
 
     var body: some View {
         NavigationStack {
@@ -45,10 +62,13 @@ struct SpeedTestView: View {
 
                 ScrollView {
                     Group {
+                        #if os(tvOS)
+                        tvLayout
+                        #else
                         if usesTwoColumns, let result = runner.result {
                             // Wide screens (an unfolded iPhone Duo, iPad in
-                            // landscape): results beside the numbers rather
-                            // than below the fold.
+                            // landscape, a stretched Mac window): results
+                            // beside the numbers rather than below the fold.
                             HStack(alignment: .top, spacing: 24) {
                                 // Each column keeps its natural height. An
                                 // HStack offers both columns the taller one's
@@ -61,7 +81,7 @@ struct SpeedTestView: View {
                                     .frame(maxWidth: 560)
                                     // Line the cards up with the hero card,
                                     // not with the header above it.
-                                    .padding(.top, 72)
+                                    .padding(.top, headerHeight + 28)
                             }
                             .frame(maxWidth: 1144)
                         } else {
@@ -74,6 +94,7 @@ struct SpeedTestView: View {
                             // Readable line lengths on iPad and wide Mac windows.
                             .frame(maxWidth: 640)
                         }
+                        #endif
                     }
                     .frame(maxWidth: .infinity)
                     .padding(20)
@@ -87,35 +108,21 @@ struct SpeedTestView: View {
                     availableWidth = width
                 }
             }
+            #if !os(tvOS)
+            // tvOS squeezes nav-bar labels to "Hi…ry" and "O…ns", so there
+            // the buttons sit in the page itself (see `tvLayout`).
             .toolbar {
-                ToolbarItem(placement: historyButtonPlacement) {
-                    Button {
-                        showHistory = true
-                    } label: {
-                        // A real Label even on tvOS: the nav bar names items
-                        // from the Label title and ignores explicit
-                        // accessibility labels, so icon-only items would
-                        // read as the symbol's auto-description ("Clock
-                        // with a counterclockwise triangle-headed arrow…").
-                        // The title truncates behind an open sheet, a
-                        // cosmetic quirk noted in TODO.
-                        Label("History", systemImage: "clock.arrow.circlepath")
-                    }
-                }
-                ToolbarItem(placement: historyButtonPlacement) {
-                    Menu {
-                        Toggle("Start Tests Automatically", isOn: $startsAutomatically)
-                        Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
-                        #if !os(tvOS)
-                        Section("Not affiliated with Cloudflare") {
-                            Link("Privacy Policy", destination: URL(string: "https://speed-ios-website.aashishvanand.workers.dev/privacy")!)
-                        }
-                        #endif
-                    } label: {
-                        Label("Options", systemImage: "ellipsis.circle")
-                    }
-                }
+                ToolbarItem(placement: historyButtonPlacement) { historyButton }
+                ToolbarItem(placement: historyButtonPlacement) { optionsMenu }
             }
+            #endif
+            #if os(tvOS)
+            // A tvOS sheet is a narrow glass card the result screen shows
+            // through; full screen gives every row its numbers side by side.
+            .fullScreenCover(isPresented: $showHistory) {
+                HistoryView()
+            }
+            #else
             .sheet(isPresented: $showHistory) {
                 HistoryView()
                     #if os(macOS)
@@ -124,6 +131,7 @@ struct SpeedTestView: View {
                     .frame(minWidth: 460, idealWidth: 520, minHeight: 480, idealHeight: 600)
                     #endif
             }
+            #endif
             .confirmationDialog(
                 "This network may be metered",
                 isPresented: $confirmingMeteredStart,
@@ -133,6 +141,19 @@ struct SpeedTestView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("A full test moves as much data as this link can carry for about 16 seconds — up to around 1 GB each way on a very fast connection, far less at typical cellular speeds.")
+            }
+            .sheet(item: $privacyNotice, onDismiss: continueAfterPrivacyNotice) { reason in
+                PrivacyNoticeView(asksToContinue: reason != .review) {
+                    acknowledgedPrivacy = true
+                    startAfterPrivacyNotice = reason
+                    privacyNotice = nil
+                } onClose: {
+                    privacyNotice = nil
+                }
+                #if os(macOS)
+                .frame(width: 480)
+                .frame(minHeight: 420)
+                #endif
             }
         }
         .onChange(of: connectivity.hasResolvedPath, initial: true) { _, resolved in
@@ -150,7 +171,11 @@ struct SpeedTestView: View {
             }
             #endif
             if runner.phase == .idle, startsAutomatically, connectivity.allowsAutomaticTest {
-                runner.start()
+                if acknowledgedPrivacy {
+                    runner.start()
+                } else {
+                    privacyNotice = .beforeAutomaticStart
+                }
             }
         }
         .onChange(of: runner.phase) { oldPhase, newPhase in
@@ -158,6 +183,15 @@ struct SpeedTestView: View {
             guard newPhase == .finished, let result = runner.result, !ScreenshotDemo.isActive else { return }
             saveHistoryEntry(for: result)
         }
+        #if os(iOS)
+        .onChange(of: runner.isRunning) { _, running in
+            // A slow run can take 30 s or more (latency budget plus two 8 s
+            // phases), as long as the shortest auto-lock; locking backgrounds
+            // the app, which cancels the run. Stay awake only while it runs:
+            // finish, cancel and background all end it.
+            UIApplication.shared.isIdleTimerDisabled = running
+        }
+        #endif
         .onChange(of: connectivity.isOnline) { _, isOnline in
             // Coming back online after a failed run is the moment the user
             // wants a result, so pick the test back up rather than making
@@ -166,7 +200,8 @@ struct SpeedTestView: View {
             // a returning network fixes. Retrying a 429 at once would only
             // make the rate limit worse.
             guard isOnline, case .failed(let failure) = runner.phase, failure.allowsAutomaticRetry,
-                  startsAutomatically, connectivity.allowsAutomaticTest, !ScreenshotDemo.isActive else { return }
+                  startsAutomatically, connectivity.allowsAutomaticTest, acknowledgedPrivacy,
+                  !ScreenshotDemo.isActive else { return }
             runner.start()
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -202,23 +237,63 @@ struct SpeedTestView: View {
 
     // MARK: - Layout
 
-    /// Two columns once each can be at least as wide as a phone screen.
-    /// iOS only: tvOS is designed around one centered column, and the Mac
-    /// window sizes itself to its content, so a width-dependent layout there
-    /// would feed back into the window size.
+    /// Two columns once each can be at least as wide as a phone screen, the
+    /// way a website reflows as its window widens. Not on tvOS, which always
+    /// has the width and lays itself out in `tvLayout`. On the Mac this
+    /// relies on the window being sized by the person, not by its content
+    /// (`.contentMinSize`), or the layout would feed back into the window size.
     private var usesTwoColumns: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         availableWidth >= 820
         #else
         false
         #endif
     }
 
+    #if os(tvOS)
+    /// The header with History and Options beside it, then — once there are
+    /// results — the numbers and the cards side by side, so a whole result
+    /// fits on one TV screen without scrolling.
+    private var tvLayout: some View {
+        VStack(spacing: 28) {
+            ZStack(alignment: .trailing) {
+                header
+                    .frame(maxWidth: .infinity)
+                HStack(spacing: 20) {
+                    historyButton
+                    optionsMenu
+                }
+            }
+
+            if let result = runner.result {
+                HStack(alignment: .top, spacing: 48) {
+                    VStack(spacing: 28) { numbersAndAction }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 680)
+                    VStack(spacing: 20) { resultSections(result) }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 680)
+                }
+            } else {
+                VStack(spacing: 28) { numbersAndAction }
+                    .frame(maxWidth: 640)
+            }
+        }
+        .frame(maxWidth: 1500)
+        .focusScope(focusNamespace)
+    }
+    #endif
+
     /// Header, live numbers and the action button.
     @ViewBuilder
     private var primaryColumn: some View {
         header
+        numbersAndAction
+    }
 
+    /// The live numbers and the action button.
+    @ViewBuilder
+    private var numbersAndAction: some View {
         VStack(spacing: 16) {
             GlassEffectContainer {
                 if case .failed(let failure) = runner.phase {
@@ -299,6 +374,37 @@ struct SpeedTestView: View {
         .ignoresSafeArea()
     }
 
+    private var historyButton: some View {
+        Button {
+            showHistory = true
+        } label: {
+            // A real Label even where it shows as an icon: VoiceOver names
+            // toolbar items from the Label title, not explicit labels, so an
+            // icon-only item would read as the symbol's auto-description.
+            Label("History", systemImage: "clock.arrow.circlepath")
+        }
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            Toggle("Start Tests Automatically", isOn: $startsAutomatically)
+            Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
+            Section("Not affiliated with Cloudflare") {
+                Button("Privacy and Speed Test") { privacyNotice = .review }
+                #if !os(tvOS)
+                Link("Privacy Policy", destination: PrivacyNoticeView.appPrivacyPolicy)
+                #endif
+            }
+        } label: {
+            Label("Options", systemImage: "ellipsis.circle")
+        }
+        #if os(tvOS)
+        // In the page, a tvOS Menu's button carries no name of its own,
+        // only the Label inside it.
+        .accessibilityLabel("Options")
+        #endif
+    }
+
     private var historyButtonPlacement: ToolbarItemPlacement {
         #if os(macOS)
         .automatic
@@ -329,6 +435,11 @@ struct SpeedTestView: View {
                     .contentTransition(reduceMotion ? .identity : .opacity)
                     .animation(reduceMotion ? nil : .easeInOut, value: text)
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { height in
+            headerHeight = height
         }
     }
 
@@ -379,23 +490,9 @@ struct SpeedTestView: View {
         } value: {
             Text(grade.rawValue)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(gradeColor(grade))
+                .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
         }
         .accessibilityElement(children: .combine)
-    }
-
-    /// The system colors are tuned for dark backgrounds; yellow and orange
-    /// text on light glass falls well under 4.5:1. In light mode use darker
-    /// shades that clear it on white, and keep the system colors in dark.
-    private func gradeColor(_ grade: QualityGrade) -> Color {
-        let light = colorScheme == .light
-        switch grade {
-        case .great: return light ? Color(red: 0.11, green: 0.48, blue: 0.20) : .green
-        case .good: return light ? Color(red: 0.00, green: 0.35, blue: 0.72) : .blue
-        case .average: return light ? Color(red: 0.55, green: 0.40, blue: 0.00) : .yellow
-        case .poor: return light ? Color(red: 0.70, green: 0.28, blue: 0.00) : .orange
-        case .bad: return light ? Color(red: 0.75, green: 0.10, blue: 0.10) : .red
-        }
     }
 
     // MARK: - Server location
@@ -448,8 +545,9 @@ struct SpeedTestView: View {
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Your IP")
-        .accessibilityValue(revealsIP ? ip : "Hidden")
+        // macOS drops the value of a combined element, so the helper folds
+        // it into the label there ("Your IP, Hidden").
+        .accessibilityLabelAndValue(String(localized: "Your IP"), revealsIP ? ip : String(localized: "Hidden"))
         .accessibilityHint(revealsIP ? "Hides the address" : "Shows the address")
     }
 
@@ -529,6 +627,12 @@ struct SpeedTestView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         #if os(tvOS)
+        // A container, so the tvOS UI test can check the whole card's frame,
+        // not just its heading; its rows stay individually readable. tvOS
+        // only: elsewhere the container re-exposes the accessibility-hidden
+        // MapKit view in Server Location.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("ResultCard.\(title)")
         // A tvOS ScrollView only scrolls to focusable content, so without
         // this the cards below the fold can't be reached with the remote.
         .focusable()
@@ -549,7 +653,11 @@ struct SpeedTestView: View {
                     .frame(maxWidth: .infinity, minHeight: 24)
             }
             .buttonStyle(.glass)
+            .macGlassShape()
             .padding(.horizontal, 40)
+            #if os(tvOS)
+            .prefersDefaultFocus(in: focusNamespace)
+            #endif
         } else {
             Button(action: requestStart) {
                 Text(actionButtonTitle)
@@ -557,17 +665,41 @@ struct SpeedTestView: View {
                     .frame(maxWidth: .infinity, minHeight: 24)
             }
             .buttonStyle(.glassProminent)
+            .macGlassShape()
             .padding(.horizontal, 40)
+            #if os(tvOS)
+            .prefersDefaultFocus(in: focusNamespace)
+            #endif
         }
     }
 
     /// A deliberate tap bypasses every automatic-start guard, so metered
     /// links get one pause before the data moves.
     private func requestStart() {
-        if needsMeteredWarning {
+        if !acknowledgedPrivacy {
+            privacyNotice = .beforeManualStart
+        } else if needsMeteredWarning {
             confirmingMeteredStart = true
         } else {
             runner.start()
+        }
+    }
+
+    /// Picks up the start the privacy notice interrupted, now it has closed.
+    /// An automatic start rechecks its guards: the link may have changed
+    /// while the notice was up.
+    private func continueAfterPrivacyNotice() {
+        guard let reason = startAfterPrivacyNotice else { return }
+        startAfterPrivacyNotice = nil
+        switch reason {
+        case .beforeAutomaticStart:
+            if runner.phase == .idle, connectivity.allowsAutomaticTest {
+                runner.start()
+            }
+        case .beforeManualStart:
+            requestStart()
+        case .review:
+            break
         }
     }
 
@@ -702,8 +834,7 @@ private struct HeroCard: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 32))
         // One element: "Download, 412 Mbps", not five fragments.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabelText)
-        .accessibilityValue(accessibilityValueText)
+        .accessibilityLabelAndValue(accessibilityLabelText, accessibilityValueText)
         .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -867,8 +998,7 @@ private struct SecondaryStatsRow: View {
         .frame(maxWidth: .infinity)
         .glassEffect(.regular, in: .rect(cornerRadius: 20))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(value == Self.pending ? "Pending" : value)
+        .accessibilityLabelAndValue(label, value == Self.pending ? "Pending" : value)
     }
 }
 
@@ -997,4 +1127,150 @@ private extension Color {
 #Preview {
     SpeedTestView()
         .modelContainer(HistoryStore.previewContainer())
+}
+
+// MARK: - Privacy notice
+
+/// Why the privacy notice is on screen.
+enum PrivacyNoticeReason: Identifiable {
+    /// A launch-time automatic test is waiting on it.
+    case beforeAutomaticStart
+    /// A tap on Start Test is waiting on it.
+    case beforeManualStart
+    /// Opened again from Options, to read.
+    case review
+
+    var id: Self { self }
+}
+
+/// What running a test shares, shown once before the first test, as
+/// speed.cloudflare.com does before its own. Cloudflare's wording, in
+/// short: it receives the IP address, estimates the city and country and
+/// the ISP's network from it, and truncates it.
+struct PrivacyNoticeView: View {
+    static let appPrivacyPolicy = URL(string: "https://speed-ios-website.aashishvanand.workers.dev/privacy")!
+    static let cloudflarePrivacyPolicy = URL(string: "https://www.cloudflare.com/privacypolicy/")!
+
+    /// Before a test: Continue and Not Now. From Options: just Done.
+    let asksToContinue: Bool
+    let onContinue: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Privacy and Speed Test")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .remoteReadable()
+                Text("Edge Speed measures your connection against Cloudflare's speed test servers. When you run a test, your IP address is shared with Cloudflare and processed under Cloudflare's privacy policy.")
+                    .remoteReadable()
+                Text("Cloudflare uses it to estimate your country and city and to identify your internet provider's network (ASN). Cloudflare says it truncates the address it receives, and shares only anonymized measurements, never your IP address, with its measurement partners.")
+                    .remoteReadable()
+                Text("Edge Speed itself collects nothing: your results stay on this device. Edge Speed isn't affiliated with Cloudflare.")
+                    .remoteReadable()
+                Text("A test can use a lot of data: up to around 1 GB each way on a very fast connection.")
+                    .foregroundStyle(.secondary)
+                    .remoteReadable()
+                links
+                    .remoteReadable()
+                buttons
+                    .padding(.top, 8)
+            }
+            .frame(maxWidth: 560, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder private var links: some View {
+        #if os(tvOS)
+        // tvOS can't open web pages, so give the addresses to type elsewhere.
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Cloudflare's privacy policy: cloudflare.com/privacypolicy")
+            Text("Edge Speed's privacy policy: speed-ios-website.aashishvanand.workers.dev/privacy")
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        #else
+        VStack(alignment: .leading, spacing: 8) {
+            Link("Cloudflare Privacy Policy", destination: Self.cloudflarePrivacyPolicy)
+            Link("Edge Speed Privacy Policy", destination: Self.appPrivacyPolicy)
+        }
+        #endif
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if asksToContinue {
+            VStack(spacing: 12) {
+                Button(action: onContinue) {
+                    Text("Continue")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                }
+                .buttonStyle(.glassProminent)
+                .macGlassShape()
+                .defaultActionShortcut()
+                Button(action: onClose) {
+                    Text("Not Now")
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                }
+                .buttonStyle(.glass)
+                .macGlassShape()
+                .cancelActionShortcut()
+            }
+        } else {
+            Button(action: onClose) {
+                Text("Done")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 24)
+            }
+            .buttonStyle(.glassProminent)
+            .macGlassShape()
+            .defaultActionShortcut()
+        }
+    }
+}
+
+private extension View {
+    /// A tvOS ScrollView only scrolls to focusable content, and the remote
+    /// moves focus only between focusable views. Without this the notice's
+    /// paragraphs above Continue could never be scrolled back into view.
+    @ViewBuilder func remoteReadable() -> some View {
+        #if os(tvOS)
+        focusable()
+        #else
+        self
+        #endif
+    }
+
+    /// On macOS the glass button styles otherwise fall back to a flat,
+    /// small-radius push button; a capsule at extra-large size is the Liquid
+    /// Glass button iOS draws by default.
+    @ViewBuilder func macGlassShape() -> some View {
+        #if os(macOS)
+        buttonBorderShape(.capsule)
+            .controlSize(.extraLarge)
+        #else
+        self
+        #endif
+    }
+
+    /// Return and Escape on iPad keyboards and the Mac; tvOS has no keyboard
+    /// shortcuts.
+    @ViewBuilder func defaultActionShortcut() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        keyboardShortcut(.defaultAction)
+        #endif
+    }
+
+    @ViewBuilder func cancelActionShortcut() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        keyboardShortcut(.cancelAction)
+        #endif
+    }
 }

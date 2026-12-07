@@ -7,6 +7,8 @@ enum StubReply: Sendable {
     case respond(status: Int, body: Data = Data(), delay: TimeInterval = 0)
     /// Never answers, until the request is cancelled.
     case stall
+    /// The connection drops before any response, as when the link dies.
+    case drop
 }
 
 /// A fake speed.cloudflare.com, one per test, addressed by a unique host so
@@ -18,14 +20,16 @@ struct StubServer: Sendable {
     var meta: StubReply = .respond(status: 200, body: Data(#"{"asn":13335,"asOrganization":"Stub ISP","country":"US","colo":{"iata":"SFO","lat":37.6,"lon":-122.4,"city":"San Francisco"}}"#.utf8))
     var trace: StubReply = .respond(status: 200, body: Data("ip=192.0.2.1\ncolo=SFO\nloc=US\n".utf8))
     var locations: StubReply = .respond(status: 404)
+    /// Drops this many of the next downloads, then serves `download` again.
+    var dropNextDownloads = 0
+    /// Downloads (not latency probes) served so far.
+    var downloadCount = 0
 
     func reply(to request: URLRequest) -> StubReply {
         guard let url = request.url else { return .respond(status: 400) }
         switch url.path {
         case "/__down":
-            let isProbe = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "bytes" })?.value == "0"
-            return isProbe ? probe : download
+            return isProbe(url) ? probe : download
         case "/__up": return upload
         case "/meta": return meta
         case "/cdn-cgi/trace": return trace
@@ -41,10 +45,31 @@ struct StubServer: Sendable {
         return URL(string: "https://\(host)")!
     }
 
+    /// Changes a running server, e.g. to cut the link partway through a run.
+    static func update(_ baseURL: URL, _ change: @Sendable (inout StubServer) -> Void) {
+        guard let host = baseURL.host else { return }
+        StubProtocol.servers.withLock { servers in
+            guard var server = servers[host] else { return }
+            change(&server)
+            servers[host] = server
+        }
+    }
+
+    static func current(_ baseURL: URL) -> StubServer? {
+        guard let host = baseURL.host else { return nil }
+        return StubProtocol.servers.withLock { $0[host] }
+    }
+
     static func uninstall(_ baseURL: URL) {
         guard let host = baseURL.host else { return }
         StubProtocol.servers.withLock { _ = $0.removeValue(forKey: host) }
     }
+}
+
+/// A latency probe is a zero-byte download.
+func isProbe(_ url: URL) -> Bool {
+    URLComponents(url: url, resolvingAgainstBaseURL: false)?
+        .queryItems?.first(where: { $0.name == "bytes" })?.value == "0"
 }
 
 final class StubProtocol: URLProtocol, @unchecked Sendable {
@@ -61,13 +86,19 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url, let host = url.host,
-              let server = Self.servers.withLock({ $0[host] }) else {
+              let reply = Self.takeReply(host: host, request: request) else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }
-        switch server.reply(to: request) {
+        switch reply {
         case .stall:
             return
+        case .drop:
+            // A short pause, as a real connection takes a moment to fail.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { [self] in
+                guard !stopped.withLock({ $0 }) else { return }
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }
         case let .respond(status, body, delay):
             let deliver: @Sendable () -> Void = { [self] in
                 guard !stopped.withLock({ $0 }) else { return }
@@ -84,6 +115,24 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
             } else {
                 deliver()
             }
+        }
+    }
+
+    /// The reply for one request, counting downloads and spending queued
+    /// drops under the lock so concurrent workers don't race on them.
+    private static func takeReply(host: String, request: URLRequest) -> StubReply? {
+        servers.withLock { servers in
+            guard var server = servers[host] else { return nil }
+            var reply = server.reply(to: request)
+            if let url = request.url, url.path == "/__down", !isProbe(url) {
+                server.downloadCount += 1
+                if server.dropNextDownloads > 0 {
+                    server.dropNextDownloads -= 1
+                    reply = .drop
+                }
+                servers[host] = server
+            }
+            return reply
         }
     }
 
@@ -109,7 +158,7 @@ extension SpeedTestConfig {
 }
 
 extension SpeedTestRunner.Timing {
-    static let stub = SpeedTestRunner.Timing(idleLatencyBudget: .seconds(5), metadataGrace: .milliseconds(300))
+    static let stub = SpeedTestRunner.Timing(idleLatencyBudget: .seconds(5), metadataGrace: .milliseconds(300), stallSeconds: 0.5)
 }
 
 /// Polls `condition` on the main actor until it holds or `timeout` passes.

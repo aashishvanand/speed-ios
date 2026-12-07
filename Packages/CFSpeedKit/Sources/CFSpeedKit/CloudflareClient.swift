@@ -17,6 +17,10 @@ final class CloudflareClient: Sendable {
     /// KB; anything far past that is not the response we asked for.
     static let maxMetadataBytes = 512 * 1024
 
+    /// Largest latency-probe body we'll read. A `bytes=0` reply is empty;
+    /// past this the timing is already in hand, so the rest is dropped.
+    static let maxProbeBodyBytes = 16 * 1024
+
     /// Per-host connection limit: one per throughput worker, plus room for
     /// the loaded-latency probe and the three metadata calls so they never
     /// queue behind transfers.
@@ -120,18 +124,29 @@ final class CloudflareClient: Sendable {
     func probeLatencyMs(timeout: TimeInterval = 5) async throws -> Double {
         var request = URLRequest(url: downURL(bytes: 0))
         request.timeoutInterval = timeout
-        let metrics = ProbeMetrics()
         let start = DispatchTime.now()
-        let (_, response) = try await session.data(for: request, delegate: metrics)
+        // A data task with a capping delegate, not `data(for:)`: a `bytes=0`
+        // reply should be empty, but `data(for:)` would buffer whatever a
+        // misbehaving endpoint streams for the whole probe deadline.
+        let task = session.dataTask(with: request)
+        let delegate = ProbeDelegate(limit: Self.maxProbeBodyBytes)
+        task.delegate = delegate
+        let response = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                delegate.attach(continuation)
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
+        }
         let elapsedNs = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
         // A fast 403 or 429 is not a round trip to a working edge.
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        guard http.isSuccess else { throw HTTPStatusError(statusCode: http.statusCode) }
-        let totalMs = metrics.requestToResponse.map { $0 * 1000 } ?? Double(elapsedNs) / 1_000_000.0
+        guard response.isSuccess else { throw HTTPStatusError(statusCode: response.statusCode) }
+        let totalMs = delegate.requestToResponse.map { $0 * 1000 } ?? Double(elapsedNs) / 1_000_000.0
         // The edge spends tens of milliseconds generating each response, often
         // several times the network round trip itself. It reports that time in
         // Server-Timing, and speed.cloudflare.com subtracts it; so do we.
-        let serverMs = Self.serverProcessingMs(serverTiming: http.value(forHTTPHeaderField: "Server-Timing"))
+        let serverMs = Self.serverProcessingMs(serverTiming: response.value(forHTTPHeaderField: "Server-Timing"))
         return max(totalMs - serverMs, 0)
     }
 
@@ -292,12 +307,60 @@ private final class CappedBodyDelegate: NSObject, URLSessionDataDelegate, Sendab
     }
 }
 
-/// Captures one probe's request-start to response-start interval.
-private final class ProbeMetrics: NSObject, URLSessionTaskDelegate, Sendable {
-    private let interval = OSAllocatedUnfairLock<TimeInterval?>(initialState: nil)
+/// Runs one latency probe: resumes with the response once the task ends,
+/// reads (and discards) at most `limit` body bytes, and captures the
+/// request-start to response-start interval from the task's metrics.
+///
+/// A non-2xx response is cancelled before its body is read; a body over the
+/// limit is cancelled once it passes it. Either way the response already
+/// arrived, so the probe resumes with it rather than with the cancellation
+/// error, and the caller decides what the status means.
+final class ProbeDelegate: NSObject, URLSessionDataDelegate, Sendable {
+    private struct State {
+        var continuation: CheckedContinuation<HTTPURLResponse, Error>?
+        var response: HTTPURLResponse?
+        var received = 0
+        var cutShort = false
+        var interval: TimeInterval?
+    }
+
+    private let limit: Int
+    private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
+
+    init(limit: Int) {
+        self.limit = limit
+    }
 
     /// Nil when the system reported no usable timestamps.
-    var requestToResponse: TimeInterval? { interval.withLock { $0 } }
+    var requestToResponse: TimeInterval? { state.withLockUnchecked { $0.interval } }
+
+    /// Body bytes read before the probe finished or was cut short.
+    var bodyBytesRead: Int { state.withLockUnchecked { $0.received } }
+
+    /// Called before `resume()`, so it always runs ahead of any callback.
+    func attach(_ continuation: CheckedContinuation<HTTPURLResponse, Error>) {
+        state.withLockUnchecked { $0.continuation = continuation }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+        let http = response as? HTTPURLResponse
+        let ok = http?.isSuccess == true
+        state.withLockUnchecked {
+            $0.response = http
+            if !ok && http != nil { $0.cutShort = true }
+        }
+        completionHandler(ok ? .allow : .cancel)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        let overLimit = state.withLockUnchecked { state -> Bool in
+            state.received += data.count
+            guard state.received > limit else { return false }
+            state.cutShort = true
+            return true
+        }
+        if overLimit { dataTask.cancel() }
+    }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
         // The last transaction is the one that produced the response (earlier
@@ -306,7 +369,24 @@ private final class ProbeMetrics: NSObject, URLSessionTaskDelegate, Sendable {
               let requestStart = transaction.requestStartDate,
               let responseStart = transaction.responseStartDate,
               responseStart >= requestStart else { return }
-        interval.withLock { $0 = responseStart.timeIntervalSince(requestStart) }
+        state.withLockUnchecked { $0.interval = responseStart.timeIntervalSince(requestStart) }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let (continuation, response, cutShort) = state.withLockUnchecked { state in
+            defer { state.continuation = nil }
+            return (state.continuation, state.response, state.cutShort)
+        }
+        // Our own cancel of a refused or oversized reply surfaces as an
+        // error; the response it came with is the answer.
+        if let response, error == nil || cutShort {
+            continuation?.resume(returning: response)
+        } else if let error {
+            continuation?.resume(throwing: error)
+        } else {
+            // Completed without an HTTP response: not a round trip to the edge.
+            continuation?.resume(throwing: URLError(.badServerResponse))
+        }
     }
 }
 

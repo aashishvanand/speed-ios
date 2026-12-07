@@ -6,6 +6,79 @@ struct PhaseOutcome: Sendable {
     /// The last non-2xx status the server answered with, if any. When a phase
     /// moved no bytes, this is the reason to report.
     var lastRejectedStatus: Int?
+    /// Set when the link died partway through (see `LossWatch`). The phase
+    /// stopped early and its summary is not a measurement.
+    var failure: TestFailure? = nil
+    /// Requests the server answered with a 2xx.
+    var acceptedRequests: Int = 0
+
+    /// Why this phase can't stand as a measurement, or nil if it can.
+    ///
+    /// A phase the server refused fails as `.rejected` even when its byte
+    /// total isn't quite 0: a refused upload still in flight when the phase
+    /// deadline cancels it never gets its status, so its sent bytes can't be
+    /// taken back out. With no accepted request at all, those leftovers are
+    /// not throughput.
+    var measurementFailure: TestFailure? {
+        if let failure { return failure }
+        if acceptedRequests == 0, let status = lastRejectedStatus {
+            return .rejected(statusCode: status)
+        }
+        guard summary.bytes == 0 else { return nil }
+        if let status = lastRejectedStatus { return .rejected(statusCode: status) }
+        return .interrupted
+    }
+}
+
+/// What the OS says about the network right now.
+struct NetworkStatus: Sendable, Equatable {
+    /// There is a usable path (`NWPath.Status.satisfied`).
+    var isConnected: Bool
+    /// The path is unusable because policy denies this app (cellular or
+    /// Wi-Fi data turned off for it in Settings).
+    var isBlocked = false
+}
+
+/// How a throughput phase notices the connection dying partway through.
+///
+/// Like speed.cloudflare.com and Speedtest by Ookla, a phase whose link dies
+/// fails instead of reporting a result built from the seconds before the
+/// cut. It fails when either:
+/// - the OS reports no path and the last tick moved no bytes (or a request
+///   failed since the last progress), or
+/// - a request failed on the wire and no byte has moved for `stallSeconds`.
+///
+/// A quiet stretch alone isn't enough: upload progress arrives in chunks
+/// and a slow uplink can go seconds between callbacks. It takes a transport
+/// error as well, so one dropped request on a working link doesn't end the
+/// test either: the next request moves bytes and clears it.
+struct LossWatch: Sendable {
+    var networkStatus: @Sendable () -> NetworkStatus? = { nil }
+    var stallSeconds: TimeInterval = 3
+
+    static let `default` = LossWatch()
+
+    /// Why the phase should stop now, or nil to keep going.
+    func failure(counter: ByteCounter, movedBytes: Bool, lastProgress: ContinuousClock.Instant, now: ContinuousClock.Instant) -> TestFailure? {
+        // A transport error counts only while nothing has superseded it: no
+        // byte has moved since, and the server hasn't answered a request
+        // since (a 429 after a dropped request proves the link is up).
+        let lastResponse = counter.lastResponseAt
+        let liveError = counter.lastTransportError.flatMap { error in
+            let afterProgress = error.at >= lastProgress
+            let afterResponse = lastResponse.map { error.at > $0 } ?? true
+            return afterProgress && afterResponse ? error : nil
+        }
+        let errorSinceProgress = liveError != nil
+        let status = networkStatus()
+        let lost = status.map { !$0.isConnected && (!movedBytes || errorSinceProgress) } ?? false
+        let stalled = errorSinceProgress && (now - lastProgress).timeInterval >= stallSeconds
+        guard lost || stalled else { return nil }
+        // Only a live error names the cause; one the link recovered from
+        // says nothing about a later loss.
+        if status?.isBlocked == true || liveError?.failure == .dataNotAllowed { return .dataNotAllowed }
+        return .interrupted
+    }
 }
 
 /// One throughput sample: Mbps over the interval `start..<end`, both measured
@@ -24,6 +97,7 @@ func runDownloadPhase(
     client: CloudflareClient,
     config: SpeedTestConfig,
     onMeta: @escaping @Sendable (NetworkMeta) -> Void,
+    lossWatch: LossWatch = .default,
     onTick: @escaping @Sendable (Double, UInt64) -> Void
 ) async -> PhaseOutcome {
     let metaCaptured = OneShot()
@@ -31,6 +105,7 @@ func runDownloadPhase(
         concurrency: config.concurrency,
         duration: config.downloadDuration,
         sampleInterval: config.sampleInterval,
+        lossWatch: lossWatch,
         onTick: onTick
     ) { counter in
         var requestBytes = config.downloadBytesPerRequest
@@ -66,7 +141,7 @@ func runDownloadPhase(
                 }
             } catch {
                 if Task.isCancelled { break }
-                counter.recordError()
+                counter.recordTransportError(error)
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
@@ -87,10 +162,24 @@ let targetDownloadRequestSeconds: TimeInterval = 1
 /// says nothing about the link's rate. Never drops below `floor` (the
 /// configured size) or rises past `SpeedTestConfig.maxDownloadBytesPerRequest`.
 func nextDownloadRequestSize(requested: Int, received: UInt64, elapsed: TimeInterval, floor: Int) -> Int {
-    guard received >= UInt64(requested), elapsed > 0, elapsed.isFinite else { return requested }
-    let bytesPerSecond = Double(received) / elapsed
+    nextRequestSize(requested: requested, transferred: received, elapsed: elapsed, floor: floor, ceiling: SpeedTestConfig.maxDownloadBytesPerRequest)
+}
+
+/// Size of a worker's next upload body, by the same rule as downloads: about
+/// `targetDownloadRequestSeconds` at the last request's rate. On a fast
+/// uplink a fixed 5 MB body takes a few milliseconds, so the request's round
+/// trip and setup become a large share of each one and understate the
+/// result. Never below `floor` (the configured size) or past `ceiling`, the
+/// shared buffer every worker slices its body from.
+func nextUploadRequestSize(requested: Int, sent: UInt64, elapsed: TimeInterval, floor: Int, ceiling: Int) -> Int {
+    nextRequestSize(requested: requested, transferred: sent, elapsed: elapsed, floor: floor, ceiling: ceiling)
+}
+
+private func nextRequestSize(requested: Int, transferred: UInt64, elapsed: TimeInterval, floor: Int, ceiling: Int) -> Int {
+    guard transferred >= UInt64(requested), elapsed > 0, elapsed.isFinite else { return requested }
+    let bytesPerSecond = Double(transferred) / elapsed
     let target = bytesPerSecond * targetDownloadRequestSeconds
-    let ceiling = SpeedTestConfig.maxDownloadBytesPerRequest
+    let floor = min(floor, ceiling)
     guard target.isFinite else { return ceiling }
     return min(max(Int(min(target, Double(ceiling))), floor), ceiling)
 }
@@ -99,24 +188,43 @@ func nextDownloadRequestSize(requested: Int, received: UInt64, elapsed: TimeInte
 func runUploadPhase(
     client: CloudflareClient,
     config: SpeedTestConfig,
+    lossWatch: LossWatch = .default,
     onTick: @escaping @Sendable (Double, UInt64) -> Void
 ) async -> PhaseOutcome {
-    // One zero-filled buffer shared (copy-on-write) by every request.
-    let body = Data(count: config.uploadBytesPerRequest)
+    // One zero-filled buffer shared by every request; each body is a
+    // prefix of it, which shares the storage rather than copying. It's
+    // allocated at the ceiling, but calloc'd pages that are only read stay
+    // the shared zero page, so a slow link never pays for the full size.
+    let floor = config.uploadBytesPerRequest
+    let ceiling = max(floor, SpeedTestConfig.maxUploadBytesPerRequest)
+    let buffer = Data(count: ceiling)
     return await measureThroughput(
         concurrency: config.concurrency,
         duration: config.uploadDuration,
         sampleInterval: config.sampleInterval,
+        lossWatch: lossWatch,
         onTick: onTick
     ) { counter in
+        var requestBytes = floor
         while !Task.isCancelled {
             var request = URLRequest(url: client.upURL())
             request.httpMethod = "POST"
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            let body = buffer.prefix(requestBytes)
             let task = client.session.uploadTask(with: request, from: body)
+            let started = ContinuousClock.now
             let delegate = TransferDelegate(direction: .upload(bodyLength: UInt64(body.count)), counter: counter)
             do {
                 let outcome = try await runTransfer(task, delegate: delegate)
+                if outcome.response?.isSuccess == true {
+                    requestBytes = nextUploadRequestSize(
+                        requested: requestBytes,
+                        sent: outcome.bytesSent,
+                        elapsed: (ContinuousClock.now - started).timeInterval,
+                        floor: floor,
+                        ceiling: ceiling
+                    )
+                }
                 if let status = outcome.rejectedStatus {
                     // The server refused the body, so what we sent wasn't
                     // throughput. Take it back out of the total.
@@ -131,7 +239,7 @@ func runUploadPhase(
                 // Cut short by the phase deadline: those bytes really went out
                 // over the link, so they stay counted.
                 if Task.isCancelled { break }
-                counter.recordError()
+                counter.recordTransportError(error)
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
@@ -167,6 +275,7 @@ private func measureThroughput(
     concurrency: Int,
     duration: TimeInterval,
     sampleInterval: TimeInterval,
+    lossWatch: LossWatch,
     onTick: @escaping @Sendable (Double, UInt64) -> Void,
     worker: @escaping @Sendable (ByteCounter) async -> Void
 ) async -> PhaseOutcome {
@@ -174,6 +283,7 @@ private func measureThroughput(
     let clock = ContinuousClock()
     var samples: [ThroughputSample] = []
     var measuredSeconds: TimeInterval = 0
+    var failure: TestFailure?
 
     await withTaskGroup(of: Void.self) { group in
         for _ in 0..<concurrency {
@@ -184,6 +294,7 @@ private func measureThroughput(
         var tick: TimeInterval = 0
         var lastOffset: TimeInterval = 0
         var lastBytes: UInt64 = 0
+        var lastProgress = start
 
         while lastOffset < duration {
             tick = nextTickOffset(after: tick, now: (clock.now - start).timeInterval, interval: sampleInterval, end: duration)
@@ -192,7 +303,8 @@ private func measureThroughput(
             } catch {
                 break // cancelled
             }
-            let offset = (clock.now - start).timeInterval
+            let now = clock.now
+            let offset = (now - start).timeInterval
             let bytes = counter.snapshot().total
             let elapsed = offset - lastOffset
             guard elapsed > 0 else { continue }
@@ -202,6 +314,9 @@ private func measureThroughput(
             lastBytes = bytes
             lastOffset = offset
             onTick(mbps, bytes)
+            if delta > 0 { lastProgress = now }
+            failure = lossWatch.failure(counter: counter, movedBytes: delta > 0, lastProgress: lastProgress, now: now)
+            if failure != nil { break }
         }
         measuredSeconds = lastOffset
         group.cancelAll()
@@ -213,7 +328,9 @@ private func measureThroughput(
             samples: samples,
             duration: measuredSeconds > 0 ? measuredSeconds : duration
         ),
-        lastRejectedStatus: counter.lastRejectedStatus
+        lastRejectedStatus: counter.lastRejectedStatus,
+        failure: failure,
+        acceptedRequests: counter.acceptedRequests
     )
 }
 

@@ -1,9 +1,9 @@
 import XCTest
 
-/// The tvOS hands-on checks, automated with the simulated remote: the
-/// result cards below the fold must be reachable by focus and scroll into
-/// view, a long press on a history row must open its Delete menu, and the
-/// toolbar buttons must keep their names. Demo scenes keep all of this
+/// The tvOS hands-on checks, automated with the simulated remote: a whole
+/// result must fit on one screen, History must open full screen, a long
+/// press on a history row must open its Delete menu, and the History and
+/// Options buttons must keep their names. Demo scenes keep all of this
 /// off the network.
 final class TVRemoteUITests: XCTestCase {
     override func setUp() {
@@ -26,33 +26,41 @@ final class TVRemoteUITests: XCTestCase {
         element.exists && element.frame.maxY > 0 && element.frame.minY < app.frame.height
     }
 
+    /// True when the element's whole frame lies inside the screen.
+    private func isFullyOnScreen(_ element: XCUIElement, of app: XCUIApplication) -> Bool {
+        element.exists && element.frame.minY >= 0 && element.frame.maxY <= app.frame.height
+    }
+
     func testToolbarButtonsAreNamed() {
         let app = launch("result")
-        // The tvOS toolbar shows icons only; without the explicit labels
-        // VoiceOver reads the symbols' auto-descriptions instead.
+        // In the page rather than the nav bar, which truncated them to
+        // "Hi…ry" and "O…ns"; titled, so VoiceOver reads the names.
         XCTAssertTrue(app.buttons["History"].exists)
         XCTAssertTrue(app.buttons["Options"].exists)
     }
 
-    func testResultCardsAreReachableByRemote() {
+    func testResultFitsOnOneScreen() {
         let app = launch("result")
-        let remote = XCUIRemote.shared
 
-        let latencyCard = app.staticTexts["Latency Measurements"]
-        let serverCard = app.staticTexts["Server Location"]
-        XCTAssertFalse(isOnScreen(latencyCard, of: app), "the bottom card starts below the fold")
-
-        // Walk focus down the screen; the ScrollView must follow focus to
-        // the bottom of the results.
-        var presses = 0
-        while !isOnScreen(latencyCard, of: app) && presses < 10 {
-            remote.press(.down)
-            presses += 1
-            usleep(400_000)
+        // Two columns: the numbers on the left, every result card on the
+        // right, with nothing below the fold.
+        // The whole card, not just its heading: a card that grew past the
+        // fold would keep its title in view while clipping its rows.
+        for card in ["Network Quality", "Server Location", "Latency Measurements"] {
+            let element = app.descendants(matching: .any)["ResultCard.\(card)"]
+            XCTAssertTrue(element.waitForExistence(timeout: 5), "\(card) card must exist")
+            XCTAssertTrue(isFullyOnScreen(element, of: app), "\(card) must fit on screen without scrolling (frame \(element.frame))")
         }
+        XCTAssertTrue(isOnScreen(app.buttons["Test Again"], of: app))
+    }
 
-        XCTAssertTrue(isOnScreen(latencyCard, of: app), "focus must scroll the bottom card into view")
-        XCTAssertTrue(isOnScreen(serverCard, of: app))
+    func testHistoryOpensFullScreen() {
+        let app = launch("history")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wi-Fi,'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        // A tvOS sheet is a ~620 pt card; full screen, rows get room for
+        // every number side by side.
+        XCTAssertGreaterThan(row.frame.width, 1000)
     }
 
     func testLongPressDeletesARow() {

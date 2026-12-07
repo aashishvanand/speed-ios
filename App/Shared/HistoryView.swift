@@ -60,13 +60,19 @@ struct HistoryView: View {
                     }
                 }
             }
+            #if os(tvOS)
+            // Full screen on tvOS; rows stretched across a whole TV would
+            // put the date a long way from the connection it belongs to.
+            .frame(maxWidth: 1200)
+            .frame(maxWidth: .infinity)
+            #endif
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     #if os(tvOS)
                     // tvOS crushes a nav-bar title between Done and Clear
                     // All down to "•••", so the title lives in the content.
                     Text("History")
-                        .font(.title2.bold())
+                        .font(.title.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.bottom, 12)
                     #endif
@@ -109,10 +115,15 @@ struct HistoryView: View {
             }
             #if !os(tvOS)
             .task(id: entries.count) {
-                exportURL = try? writeCSVFile(named: "Edge Speed History.csv", historyCSV(entries))
+                exportURL = try? writeCSVFile(named: "Edge Speed History.csv", HistoryCSV.csv(entries))
             }
             #endif
         }
+        #if os(tvOS)
+        // A tvOS full-screen cover is see-through; without this the result
+        // screen reads through the rows.
+        .background(Color.black.ignoresSafeArea())
+        #endif
     }
 
     /// Edge Speed borrows Cloudflare's name and colour, so say plainly that
@@ -232,8 +243,7 @@ struct HistoryView: View {
         .fixedSize(horizontal: fixed, vertical: fixed)
         // The icon alone means nothing to VoiceOver: "Download, 100 Mbps".
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(value)
+        .accessibilityLabelAndValue(name, value)
     }
 
     private func connectionIcon(_ type: ConnectionType) -> String {
@@ -284,7 +294,7 @@ private struct HistoryDetailView: View {
         #endif
         #if !os(tvOS)
         .task {
-            exportURL = try? writeCSVFile(named: "Edge Speed Result.csv", historyCSV([entry]))
+            exportURL = try? writeCSVFile(named: "Edge Speed Result.csv", HistoryCSV.csv([entry]))
         }
         .toolbar {
             if let exportURL {
@@ -336,34 +346,6 @@ private func writeCSVFile(named filename: String, _ csv: String) throws -> URL {
     }
     try data.write(to: url, options: .atomic)
     return url
-}
-
-/// CSV of `entries`, oldest first so a spreadsheet reads it as a timeline.
-/// Free text (ISP names like "Acme, Inc.") is escaped per RFC 4180.
-private func historyCSV(_ entries: [TestHistoryEntry]) -> String {
-    let formatter = ISO8601DateFormatter()
-    var lines = ["date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp"]
-    for entry in entries.reversed() {
-        lines.append(
-            [
-                formatter.string(from: entry.date),
-                entry.connectionType.displayName,
-                String(entry.downloadMbps),
-                String(entry.uploadMbps),
-                String(entry.pingMs),
-                entry.jitterMs.map { String($0) } ?? "",
-                entry.ispName ?? ""
-            ]
-            .map(escapeCSVField)
-            .joined(separator: ",")
-        )
-    }
-    return lines.joined(separator: "\n")
-}
-
-private func escapeCSVField(_ field: String) -> String {
-    guard field.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) else { return field }
-    return "\"\(field.replacingOccurrences(of: "\"", with: "\"\""))\""
 }
 
 #Preview {

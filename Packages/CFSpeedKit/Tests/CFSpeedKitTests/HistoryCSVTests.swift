@@ -1,0 +1,73 @@
+import Foundation
+import Testing
+@testable import CFSpeedKit
+
+@Suite("History CSV export")
+struct HistoryCSVTests {
+    private func row(isp: String?, connection: String = "Wi-Fi", jitter: Double? = 1.5, at seconds: TimeInterval = 0) -> HistoryCSV.Row {
+        HistoryCSV.Row(
+            date: Date(timeIntervalSince1970: 1_800_000_000 + seconds),
+            connection: connection,
+            downloadMbps: 487.5, uploadMbps: 92, latencyMs: 11, jitterMs: jitter,
+            isp: isp
+        )
+    }
+
+    private func lines(_ rows: [HistoryCSV.Row]) -> [String] {
+        HistoryCSV.csv(rows).components(separatedBy: "\n")
+    }
+
+    @Test func writesAHeaderAndOneLinePerRow() {
+        let out = lines([row(isp: "Example Fiber")])
+        #expect(out == [
+            HistoryCSV.header,
+            "2027-01-15T08:00:00Z,Wi-Fi,487.5,92.0,11.0,1.5,Example Fiber",
+        ])
+    }
+
+    @Test func listsOldestFirst() {
+        // Rows arrive newest first, as the history list shows them.
+        let out = lines([row(isp: "New", at: 60), row(isp: "Old", at: 0)])
+        #expect(out[1].hasSuffix(",Old"))
+        #expect(out[2].hasSuffix(",New"))
+    }
+
+    @Test func leavesAMissingJitterAndISPEmpty() {
+        #expect(lines([row(isp: nil, jitter: nil)])[1].hasSuffix(",11.0,,"))
+    }
+
+    @Test("Formula-leading text is neutralized", arguments: [
+        ("=HYPERLINK(\"http://x\")", "\"'=HYPERLINK(\"\"http://x\"\")\""),
+        ("+1 ISP", "'+1 ISP"),
+        ("-2+3", "'-2+3"),
+        ("@SUM(A1)", "'@SUM(A1)"),
+        ("\tTab ISP", "'\tTab ISP"),
+        ("\rCR ISP", "\"'\rCR ISP\""),
+    ])
+    func neutralizesFormulas(isp: String, expected: String) {
+        #expect(lines([row(isp: isp)])[1].hasSuffix(",\(expected)"))
+    }
+
+    @Test func leavesOrdinaryTextAlone() {
+        #expect(HistoryCSV.text("Acme-Net") == "Acme-Net")
+        #expect(HistoryCSV.text("A=B") == "A=B")
+        #expect(HistoryCSV.text("") == "")
+    }
+
+    @Test func escapesCommasAndQuotesPerRFC4180() {
+        #expect(lines([row(isp: "Acme, \"Inc\"")])[1].hasSuffix(",\"Acme, \"\"Inc\"\"\""))
+    }
+
+    /// Swift reads "\r\n" as one Character equal to neither "\r" nor "\n",
+    /// so a Character-level check would leave this field unquoted.
+    @Test(arguments: ["Example\r\nFiber", "Example\nFiber", "Example\rFiber"])
+    func quotesEveryLineBreak(isp: String) {
+        #expect(HistoryCSV.escape(isp) == "\"\(isp)\"")
+    }
+
+    @Test func quotesACommaUnderACombiningMark() {
+        // "," + U+0301 is a single Character that isn't ",".
+        let field = "Acme,\u{301} Inc"
+        #expect(HistoryCSV.escape(field) == "\"\(field)\"")
+    }
+}
