@@ -3,8 +3,9 @@ import XCTest
 /// Black-box accessibility audit over the Debug demo scenes (no network
 /// traffic — demo mode never starts a run). XCUITest's element tree is what
 /// VoiceOver reads, so these assertions are the automatable part of the
-/// accessibility pass: every element the TODO's VoiceOver item cares about
-/// is checked for a readable name and value.
+/// accessibility pass: every element the on-device VoiceOver item
+/// (aashishvanand/speed-ios#8) cares about is checked for a readable
+/// name and value.
 final class AccessibilityUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
