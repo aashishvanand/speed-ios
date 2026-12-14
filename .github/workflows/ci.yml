@@ -20,7 +20,7 @@ jobs:
     name: CFSpeedKit tests
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run unit tests
         working-directory: Packages/CFSpeedKit
         # The live integration test skips itself unless CF_SPEEDTEST_LIVE=1,
@@ -39,7 +39,7 @@ jobs:
           - platform: tvOS
             device: Apple TV
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run unit tests
         working-directory: Packages/CFSpeedKit
         # Use whichever matching simulator the runner image ships rather than
@@ -74,7 +74,7 @@ jobs:
           - scheme: CFSpeed-macOS
             destination: platform=macOS
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Generate project
         # The same pinned, checksum-verified XcodeGen that Xcode Cloud uses.
         run: sh ci_scripts/ci_post_clone.sh
