@@ -589,8 +589,33 @@ struct SpeedTestView: View {
                 latencyRow(label: "During download", summary: result.downloadLoadedLatency)
                 Divider()
                 latencyRow(label: "During upload", summary: result.uploadLoadedLatency)
+                if let grade = result.bufferbloatGrade, let increase = result.loadedLatencyIncreaseMs {
+                    Divider()
+                    bufferbloatRow(grade: grade, increaseMs: increase)
+                    if grade.needsRouterTip {
+                        Text("Turning on Smart Queue, SQM, or similar on your router usually helps. Some latency rise is normal on cellular.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             }
         }
+    }
+
+    private func bufferbloatRow(grade: BufferbloatGrade, increaseMs: Double) -> some View {
+        let detail = "\(grade.rawValue) (+\(SpeedFormat.milliseconds(increaseMs)))"
+        return AdaptiveRow {
+            Text("Bufferbloat").foregroundStyle(.secondary)
+        } value: {
+            Text(detail)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabelAndValue(String(localized: "Bufferbloat"), "Grade \(grade.rawValue), plus \(SpeedFormat.milliseconds(increaseMs))")
     }
 
     private func latencyRow(label: String, summary: LatencySummary?) -> some View {
