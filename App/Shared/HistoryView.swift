@@ -271,6 +271,9 @@ private struct HistoryDetailView: View {
     let entry: TestHistoryEntry
     /// Written once on appear; the share sheet hands this file over.
     @State private var exportURL: URL?
+    #if !os(tvOS)
+    @State private var shareCardData: ShareCardData?
+    #endif
 
     var body: some View {
         List {
@@ -296,7 +299,18 @@ private struct HistoryDetailView: View {
         .task {
             exportURL = try? writeCSVFile(named: "Edge Speed Result.csv", HistoryCSV.csv([entry]))
         }
+        .sheet(item: $shareCardData) { data in
+            ShareResultSheet(data: data)
+        }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    shareCardData = ShareCardData(entry: entry)
+                } label: {
+                    Label("Share Image", systemImage: "photo")
+                }
+                .accessibilityLabel("Share result as image")
+            }
             if let exportURL {
                 ToolbarItem(placement: .primaryAction) {
                     ShareLink("Export", item: exportURL)
