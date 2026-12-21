@@ -27,7 +27,7 @@ public enum ConnectionType: String, Codable, Sendable {
 
 /// A locally persisted record of one completed speed test. Always the
 /// newest schema version's model.
-public typealias TestHistoryEntry = HistorySchemaV2.TestHistoryEntry
+public typealias TestHistoryEntry = HistorySchemaV3.TestHistoryEntry
 
 /// The history model as first shipped. Frozen: never edit a shipped schema
 /// version; add a new one and a migration stage instead.
@@ -98,12 +98,92 @@ public enum HistorySchemaV2: VersionedSchema {
     }
 }
 
+/// V3: Keeps the full result — loaded latency medians (which, together with
+/// download, idle latency and jitter, determine the three quality grades),
+/// the serving data center code and city, and total bytes transferred.
+/// Every new field is optional so migrated V1/V2 rows read them as unmeasured.
+public enum HistorySchemaV3: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(3, 0, 0) }
+    public static var models: [any PersistentModel.Type] { [TestHistoryEntry.self] }
+
+    @Model
+    public final class TestHistoryEntry {
+        public var date: Date
+        public var downloadMbps: Double
+        public var uploadMbps: Double
+        public var pingMs: Double
+        /// `nil` when the run had too few latency samples to measure it.
+        public var jitterMs: Double?
+        public var ispName: String?
+        public var connectionTypeRaw: String
+        /// Median loaded latency during download, in milliseconds.
+        public var downloadLoadedLatencyMs: Double?
+        /// Median loaded latency during upload, in milliseconds.
+        public var uploadLoadedLatencyMs: Double?
+        /// IATA-style code of the serving data center, e.g. "SJC".
+        public var colo: String?
+        /// City of the serving data center.
+        public var city: String?
+        /// Total bytes moved during download and upload phases (stored as signed
+        /// `Int64` for SQLite compatibility).
+        public var bytesTransferred: Int64?
+
+        public var connectionType: ConnectionType {
+            ConnectionType(rawValue: connectionTypeRaw) ?? .unknown
+        }
+
+        /// Quality grades recomputed from the stored inputs, or `nil` when
+        /// jitter or loaded latency wasn't measured (including migrated rows).
+        public var quality: NetworkQuality? {
+            let loadedMedians = [downloadLoadedLatencyMs, uploadLoadedLatencyMs].compactMap { $0 }
+            let loadedLatencyIncrease = loadedMedians.max().map { max(0, $0 - pingMs) }
+            return NetworkQuality(
+                download: downloadMbps,
+                latencyMs: pingMs,
+                jitterMs: jitterMs,
+                loadedLatencyIncreaseMs: loadedLatencyIncrease
+            )
+        }
+
+        public init(
+            date: Date = .now,
+            downloadMbps: Double,
+            uploadMbps: Double,
+            pingMs: Double,
+            jitterMs: Double?,
+            ispName: String?,
+            connectionType: ConnectionType,
+            downloadLoadedLatencyMs: Double? = nil,
+            uploadLoadedLatencyMs: Double? = nil,
+            colo: String? = nil,
+            city: String? = nil,
+            bytesTransferred: Int64? = nil
+        ) {
+            self.date = date
+            self.downloadMbps = downloadMbps
+            self.uploadMbps = uploadMbps
+            self.pingMs = pingMs
+            self.jitterMs = jitterMs
+            self.ispName = ispName
+            self.connectionTypeRaw = connectionType.rawValue
+            self.downloadLoadedLatencyMs = downloadLoadedLatencyMs
+            self.uploadLoadedLatencyMs = uploadLoadedLatencyMs
+            self.colo = colo
+            self.city = city
+            self.bytesTransferred = bytesTransferred
+        }
+    }
+}
+
 /// Every history schema version, oldest first, and how to get between them.
 public enum HistoryMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [HistorySchemaV1.self, HistorySchemaV2.self] }
+    public static var schemas: [any VersionedSchema.Type] { [HistorySchemaV1.self, HistorySchemaV2.self, HistorySchemaV3.self] }
     public static var stages: [MigrationStage] {
-        // Making a property optional needs no custom code.
-        [.lightweight(fromVersion: HistorySchemaV1.self, toVersion: HistorySchemaV2.self)]
+        // Making a property optional and adding optional properties need no custom code.
+        [
+            .lightweight(fromVersion: HistorySchemaV1.self, toVersion: HistorySchemaV2.self),
+            .lightweight(fromVersion: HistorySchemaV2.self, toVersion: HistorySchemaV3.self),
+        ]
     }
 }
 
@@ -140,7 +220,7 @@ public enum HistoryStore {
     static let logger = Logger(subsystem: "me.aashishvanand.speed", category: "history")
 
     /// The schema every container opens with: always the newest version.
-    static var schema: Schema { Schema(versionedSchema: HistorySchemaV2.self) }
+    static var schema: Schema { Schema(versionedSchema: HistorySchemaV3.self) }
 
     /// The app's shared container.
     ///

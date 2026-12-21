@@ -356,7 +356,12 @@ struct SpeedTestView: View {
             pingMs: result.idleLatency.medianMs,
             jitterMs: result.idleLatency.jitterMs,
             ispName: result.meta.ispName,
-            connectionType: connectivity.connectionType
+            connectionType: connectivity.connectionType,
+            downloadLoadedLatencyMs: result.downloadLoadedLatency?.medianMs,
+            uploadLoadedLatencyMs: result.uploadLoadedLatency?.medianMs,
+            colo: result.meta.colo,
+            city: result.meta.city,
+            bytesTransferred: Int64(clamping: result.bytesTransferred)
         )
         HistoryStore.record(entry, in: modelContext)
     }

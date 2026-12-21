@@ -70,6 +70,64 @@ struct HistoryStoreTests {
         #expect(entries.count == 1)
         #expect(entries.first?.jitterMs == 1.5)
         #expect(entries.first?.connectionType == .wifi)
+        #expect(entries.first?.downloadLoadedLatencyMs == nil)
+        #expect(entries.first?.uploadLoadedLatencyMs == nil)
+        #expect(entries.first?.colo == nil)
+        #expect(entries.first?.city == nil)
+        #expect(entries.first?.bytesTransferred == nil)
+        #expect(entries.first?.quality == nil)
+    }
+
+    @Test func migratesAVersionTwoStore() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        do {
+            let v2 = Schema(versionedSchema: HistorySchemaV2.self)
+            let container = try ModelContainer(for: v2, configurations: ModelConfiguration(schema: v2, url: url, cloudKitDatabase: .none))
+            let context = ModelContext(container)
+            context.insert(HistorySchemaV2.TestHistoryEntry(
+                date: Date(timeIntervalSince1970: 1_000_000), downloadMbps: 250, uploadMbps: 50,
+                pingMs: 12, jitterMs: nil, ispName: "Legacy ISP", connectionType: .wiredEthernet
+            ))
+            try context.save()
+        }
+        let container = try HistoryStore.open(at: url)
+        let entries = try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>())
+        #expect(entries.count == 1)
+        #expect(entries.first?.downloadMbps == 250)
+        #expect(entries.first?.jitterMs == nil)
+        #expect(entries.first?.connectionType == .wiredEthernet)
+        #expect(entries.first?.downloadLoadedLatencyMs == nil)
+        #expect(entries.first?.uploadLoadedLatencyMs == nil)
+        #expect(entries.first?.colo == nil)
+        #expect(entries.first?.city == nil)
+        #expect(entries.first?.bytesTransferred == nil)
+        #expect(entries.first?.quality == nil)
+    }
+
+    @Test func storesFullResultDetails() throws {
+        let container = HistoryStore.previewContainer()
+        let context = container.mainContext
+        HistoryStore.record(TestHistoryEntry(
+            downloadMbps: 487.3,
+            uploadMbps: 92.4,
+            pingMs: 11.2,
+            jitterMs: 1.4,
+            ispName: "Example Fiber",
+            connectionType: .wifi,
+            downloadLoadedLatencyMs: 21.5,
+            uploadLoadedLatencyMs: 27.1,
+            colo: "SJC",
+            city: "San Jose",
+            bytesTransferred: 538_000_000
+        ), in: context)
+        let saved = try #require(try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>()).first)
+        #expect(saved.downloadLoadedLatencyMs == 21.5)
+        #expect(saved.uploadLoadedLatencyMs == 27.1)
+        #expect(saved.colo == "SJC")
+        #expect(saved.city == "San Jose")
+        #expect(saved.bytesTransferred == 538_000_000)
+        #expect(saved.quality != nil)
     }
 
     @Test func storesMissingJitter() throws {
