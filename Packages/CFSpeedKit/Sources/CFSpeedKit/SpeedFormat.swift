@@ -52,4 +52,15 @@ public enum SpeedFormat {
     public static func bytes(_ count: UInt64, locale: Locale = .current) -> String {
         Int64(clamping: count).formatted(.byteCount(style: .file).locale(locale))
     }
+
+    /// "82% of your 500 Mbps plan", or `nil` when no positive finite plan speed
+    /// is configured. Units follow `SpeedFormat.text` (Mbps / Gbps).
+    public static func planComparisonText(measuredMbps: Double, planMbps: Double, locale: Locale = .current) -> String? {
+        guard planMbps.isFinite, planMbps > 0, measuredMbps.isFinite else { return nil }
+        let ratio = max(0, measuredMbps) / planMbps
+        let percentDouble = (ratio * 100).rounded()
+        guard percentDouble.isFinite, percentDouble >= 0, percentDouble < Double(Int.max) else { return nil }
+        let percent = Int(percentDouble)
+        return "\(percent)% of your \(text(planMbps, locale: locale)) plan"
+    }
 }

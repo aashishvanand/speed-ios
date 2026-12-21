@@ -26,6 +26,11 @@ struct SpeedTestView: View {
     /// same caution for the deliberate tap, and anyone on a plan where the
     /// data doesn't matter can turn it off.
     @AppStorage("warnsBeforeMeteredTest") private var warnsBeforeMeteredTest = true
+    /// Optional ISP plan speeds in Mbps, stored on the device only. Zero means
+    /// unset, leaving the result screen unchanged.
+    @AppStorage("planDownloadMbps") private var planDownloadMbps: Double = 0
+    @AppStorage("planUploadMbps") private var planUploadMbps: Double = 0
+    @State private var showPlanSettings = false
     /// A manual tap parked on the metered-link confirmation.
     @State private var confirmingMeteredStart = false
     /// Set once the person has read the privacy notice, which comes before
@@ -153,6 +158,15 @@ struct SpeedTestView: View {
                 #if os(macOS)
                 .frame(width: 480)
                 .frame(minHeight: 420)
+                #endif
+            }
+            .sheet(isPresented: $showPlanSettings) {
+                PlanSpeedSettingsView(
+                    downloadMbps: $planDownloadMbps,
+                    uploadMbps: $planUploadMbps
+                )
+                #if os(macOS)
+                .frame(width: 400)
                 #endif
             }
         }
@@ -322,6 +336,7 @@ struct SpeedTestView: View {
         if let quality = result.quality {
             qualitySection(quality)
         }
+        planSection(result)
         serverSection(result.meta)
         latencySection(result)
     }
@@ -389,6 +404,7 @@ struct SpeedTestView: View {
         Menu {
             Toggle("Start Tests Automatically", isOn: $startsAutomatically)
             Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
+            Button("Plan Speed…") { showPlanSettings = true }
             Section("Not affiliated with Cloudflare") {
                 Button("Privacy and Speed Test") { privacyNotice = .review }
                 #if !os(tvOS)
@@ -493,6 +509,29 @@ struct SpeedTestView: View {
                 .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
         }
         .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Plan speed
+
+    @ViewBuilder
+    private func planSection(_ result: TestResult) -> some View {
+        let downloadText = SpeedFormat.planComparisonText(measuredMbps: result.download.p90Mbps, planMbps: planDownloadMbps)
+        let uploadText = SpeedFormat.planComparisonText(measuredMbps: result.upload.p90Mbps, planMbps: planUploadMbps)
+        if downloadText != nil || uploadText != nil {
+            card(title: "Your Plan") {
+                VStack(spacing: 10) {
+                    if let downloadText {
+                        infoRow(label: "Download", value: downloadText)
+                    }
+                    if downloadText != nil && uploadText != nil {
+                        Divider()
+                    }
+                    if let uploadText {
+                        infoRow(label: "Upload", value: uploadText)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Server location
@@ -1272,5 +1311,82 @@ private extension View {
         #else
         keyboardShortcut(.cancelAction)
         #endif
+    }
+}
+
+// MARK: - Plan speed settings
+
+private struct PlanSpeedSettingsView: View {
+    @Binding var downloadMbps: Double
+    @Binding var uploadMbps: Double
+    @Environment(\.dismiss) private var dismiss
+    @State private var downloadInput = ""
+    @State private var uploadInput = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    speedField(title: "Download (Mbps)", text: $downloadInput)
+                    speedField(title: "Upload (Mbps)", text: $uploadInput)
+                } footer: {
+                    Text("Optional. Stored on this device only. Enter 1000 for 1 Gbps, or leave blank to hide plan comparisons.")
+                }
+
+                if downloadMbps > 0 || uploadMbps > 0 {
+                    Section {
+                        Button("Clear Plan Speed", role: .destructive) {
+                            downloadMbps = 0
+                            uploadMbps = 0
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            #if !os(tvOS)
+            .formStyle(.grouped)
+            #endif
+            .navigationTitle("Plan Speed")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                }
+            }
+            .onAppear {
+                downloadInput = Self.formatInput(downloadMbps)
+                uploadInput = Self.formatInput(uploadMbps)
+            }
+        }
+    }
+
+    private func speedField(title: String, text: Binding<String>) -> some View {
+        TextField(title, text: text)
+            #if os(iOS)
+            .keyboardType(.decimalPad)
+            #endif
+    }
+
+    private func save() {
+        downloadMbps = Self.parseInput(downloadInput)
+        uploadMbps = Self.parseInput(uploadInput)
+        dismiss()
+    }
+
+    private static func formatInput(_ mbps: Double) -> String {
+        guard mbps > 0, mbps.isFinite else { return "" }
+        return mbps.rounded() == mbps ? String(Int(mbps)) : String(mbps)
+    }
+
+    private static func parseInput(_ text: String) -> Double {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(trimmed), value.isFinite, value > 0 else { return 0 }
+        return value
     }
 }
