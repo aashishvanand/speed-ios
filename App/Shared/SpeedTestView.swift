@@ -320,7 +320,7 @@ struct SpeedTestView: View {
         // No quality card when a metric the scoring needs went unmeasured:
         // better a missing card than a grade we can't stand behind.
         if let quality = result.quality {
-            qualitySection(quality)
+            qualitySection(quality, summary: ConnectionSummary(result: result))
         }
         serverSection(result.meta)
         latencySection(result)
@@ -472,7 +472,7 @@ struct SpeedTestView: View {
 
     // MARK: - Network quality
 
-    private func qualitySection(_ quality: NetworkQuality) -> some View {
+    private func qualitySection(_ quality: NetworkQuality, summary: ConnectionSummary?) -> some View {
         card(title: "Network Quality") {
             VStack(spacing: 10) {
                 qualityRow(label: "Video Streaming", grade: quality.videoStreaming)
@@ -480,7 +480,49 @@ struct SpeedTestView: View {
                 qualityRow(label: "Online Gaming", grade: quality.onlineGaming)
                 Divider()
                 qualityRow(label: "Video Chatting", grade: quality.videoChatting)
+                if let summary {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        streamingSummaryText(summary.streaming)
+                        videoCallSummaryText(summary.videoCalls)
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                }
             }
+        }
+    }
+
+    private func streamingSummaryText(_ capability: ConnectionSummary.StreamingCapability) -> Text {
+        switch capability {
+        case .ultraHD4K(let streams) where streams >= 4:
+            return Text("Enough for 4K streaming on 4 or more screens.")
+        case .ultraHD4K(let streams) where streams == 1:
+            return Text("Enough for 4K streaming on 1 screen.")
+        case .ultraHD4K(let streams):
+            return Text("Enough for 4K streaming on \(streams) screens.")
+        case .fullHD1080p:
+            return Text("Enough for 1080p HD streaming.")
+        case .hd720p:
+            return Text("Enough for 720p HD streaming.")
+        case .belowHD:
+            return Text("Below the speed needed for HD streaming.")
+        }
+    }
+
+    private func videoCallSummaryText(_ capability: ConnectionSummary.VideoCallCapability) -> Text {
+        switch capability {
+        case .mayStutterUnderLoad:
+            return Text("Video calls may stutter while the connection is busy.")
+        case .limitedBandwidth:
+            return Text("Video calls may struggle at this bandwidth.")
+        case .smoothHD1080p:
+            return Text("Smooth 1080p HD video calls.")
+        case .smoothHD720p:
+            return Text("Smooth 720p HD video calls.")
         }
     }
 
