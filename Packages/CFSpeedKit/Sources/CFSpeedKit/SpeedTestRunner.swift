@@ -23,6 +23,10 @@ public final class SpeedTestRunner {
     /// duration / sampleInterval (40 at the defaults).
     public private(set) var downloadSamples: [Double] = []
     public private(set) var uploadSamples: [Double] = []
+    /// Loaded-latency probes (ms) recorded during each transfer phase, for
+    /// overlaying on the live throughput graph. Bounded at 120 samples.
+    public private(set) var downloadLatencySamples: [Double] = []
+    public private(set) var uploadLatencySamples: [Double] = []
 
     public var isRunning: Bool {
         switch phase {
@@ -101,6 +105,8 @@ public final class SpeedTestRunner {
         latencyMs = 0
         downloadSamples = []
         uploadSamples = []
+        downloadLatencySamples = []
+        uploadLatencySamples = []
         // Flip to running synchronously, so the UI reflects the tap at once
         // and a second tap sees a run in progress.
         phase = .connecting
@@ -126,12 +132,14 @@ public final class SpeedTestRunner {
     /// Screenshot hook: puts the runner into a given state without any
     /// network traffic, so App Store screenshots show representative numbers
     /// and no real IP address. Compiled out of release builds.
-    public func showDemoState(phase: TestPhase, result: TestResult?, downloadSamples: [Double], uploadSamples: [Double], latencyMs: Double) {
+    public func showDemoState(phase: TestPhase, result: TestResult?, downloadSamples: [Double], uploadSamples: [Double], latencyMs: Double, downloadLatencySamples: [Double] = [], uploadLatencySamples: [Double] = []) {
         cancel()
         self.result = result
         self.meta = result?.meta ?? NetworkMeta()
         self.downloadSamples = downloadSamples
         self.uploadSamples = uploadSamples
+        self.downloadLatencySamples = downloadLatencySamples
+        self.uploadLatencySamples = uploadLatencySamples
         self.downloadMbps = downloadSamples.last ?? 0
         self.uploadMbps = uploadSamples.last ?? 0
         self.latencyMs = latencyMs
@@ -148,6 +156,8 @@ public final class SpeedTestRunner {
 
     private enum Event: Sendable {
         case latency(Double)
+        case downloadLatency(Double)
+        case uploadLatency(Double)
         case download(Double)
         case upload(Double)
         case headerMeta(NetworkMeta)
@@ -216,7 +226,7 @@ public final class SpeedTestRunner {
             sink.yield(.download(mbps))
         }
         async let downloadLoadedLatency = runLoadedLatencyProbes(client: client, duration: config.downloadDuration) { ms in
-            sink.yield(.latency(ms))
+            sink.yield(.downloadLatency(ms))
         }
         // Checked before waiting for the loaded probes: a phase that lost
         // its connection stops early, and the probes would otherwise run on
@@ -240,7 +250,7 @@ public final class SpeedTestRunner {
             sink.yield(.upload(mbps))
         }
         async let uploadLoadedLatency = runLoadedLatencyProbes(client: client, duration: config.uploadDuration) { ms in
-            sink.yield(.latency(ms))
+            sink.yield(.uploadLatency(ms))
         }
         let upload = await uploadResult
         guard isCurrent(id) else { return }
@@ -291,6 +301,14 @@ public final class SpeedTestRunner {
         switch event {
         case .latency(let ms):
             latencyMs = ms
+        case .downloadLatency(let ms):
+            latencyMs = ms
+            if downloadLatencySamples.count >= 120 { downloadLatencySamples.removeFirst() }
+            downloadLatencySamples.append(ms)
+        case .uploadLatency(let ms):
+            latencyMs = ms
+            if uploadLatencySamples.count >= 120 { uploadLatencySamples.removeFirst() }
+            uploadLatencySamples.append(ms)
         case .download(let mbps):
             downloadMbps = mbps
             downloadSamples.append(mbps)
