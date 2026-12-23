@@ -23,6 +23,11 @@ struct RunnerLifecycleTests {
         #expect((result?.upload.bytes ?? 0) > 0)
         #expect(result?.meta.colo == "SFO")
         #expect(result?.meta.ispName == "Stub ISP")
+        // The graph's live latency points are the same probes, per phase,
+        // that the loaded-latency summaries are made of.
+        #expect(!runner.downloadLatencySamples.isEmpty)
+        #expect(runner.downloadLatencySamples.count == result?.downloadLoadedLatency?.samples.count)
+        #expect(runner.uploadLatencySamples.count == result?.uploadLoadedLatency?.samples.count)
     }
 
     @Test("Cancelling immediately returns to idle and stays there")

@@ -24,9 +24,10 @@ public final class SpeedTestRunner {
     public private(set) var downloadSamples: [Double] = []
     public private(set) var uploadSamples: [Double] = []
     /// Loaded-latency probes (ms) recorded during each transfer phase, for
-    /// overlaying on the live throughput graph. Bounded at 120 samples.
+    /// overlaying on the live throughput graph. Bounded at `maxLatencySamples`.
     public private(set) var downloadLatencySamples: [Double] = []
     public private(set) var uploadLatencySamples: [Double] = []
+    private static let maxLatencySamples = 120
 
     public var isRunning: Bool {
         switch phase {
@@ -303,11 +304,11 @@ public final class SpeedTestRunner {
             latencyMs = ms
         case .downloadLatency(let ms):
             latencyMs = ms
-            if downloadLatencySamples.count >= 120 { downloadLatencySamples.removeFirst() }
+            if downloadLatencySamples.count >= Self.maxLatencySamples { downloadLatencySamples.removeFirst() }
             downloadLatencySamples.append(ms)
         case .uploadLatency(let ms):
             latencyMs = ms
-            if uploadLatencySamples.count >= 120 { uploadLatencySamples.removeFirst() }
+            if uploadLatencySamples.count >= Self.maxLatencySamples { uploadLatencySamples.removeFirst() }
             uploadLatencySamples.append(ms)
         case .download(let mbps):
             downloadMbps = mbps

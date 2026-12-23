@@ -384,12 +384,12 @@ struct SpeedTestView: View {
         case .upload: text = "Testing upload speed"
         case .finished:
             guard let result = runner.result else { return }
-            var summary = "Test complete. Download \(SpeedFormat.text(result.download.p90Mbps)), upload \(SpeedFormat.text(result.upload.p90Mbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds"
+            var summary = String(localized: "Test complete. Download \(SpeedFormat.text(result.download.p90Mbps)), upload \(SpeedFormat.text(result.upload.p90Mbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds")
             if let dlLoaded = result.downloadLoadedLatency?.medianMs {
-                summary += ", download loaded latency \(SpeedFormat.number(dlLoaded, fractionDigits: 0)) milliseconds"
+                summary += String(localized: ", download loaded latency \(SpeedFormat.number(dlLoaded, fractionDigits: 0)) milliseconds")
             }
             if let ulLoaded = result.uploadLoadedLatency?.medianMs {
-                summary += ", upload loaded latency \(SpeedFormat.number(ulLoaded, fractionDigits: 0)) milliseconds"
+                summary += String(localized: ", upload loaded latency \(SpeedFormat.number(ulLoaded, fractionDigits: 0)) milliseconds")
             }
             text = summary + "."
         case .failed(let failure):
