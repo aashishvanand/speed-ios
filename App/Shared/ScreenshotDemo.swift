@@ -54,7 +54,12 @@ enum ScreenshotDemo {
                 pingMs: ping,
                 jitterMs: 1.6,
                 ispName: type == .cellular ? "Example Mobile" : "Example Fiber",
-                connectionType: type
+                connectionType: type,
+                downloadLoadedLatencyMs: ping + 10.5,
+                uploadLoadedLatencyMs: ping + 16.2,
+                colo: "SJC",
+                city: "San Jose",
+                bytesTransferred: Int64((down + up) * 1_000_000)
             ))
         }
         try? context.save()

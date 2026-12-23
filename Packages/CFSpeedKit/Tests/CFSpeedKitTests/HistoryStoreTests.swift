@@ -70,6 +70,89 @@ struct HistoryStoreTests {
         #expect(entries.count == 1)
         #expect(entries.first?.jitterMs == 1.5)
         #expect(entries.first?.connectionType == .wifi)
+        #expect(entries.first?.downloadLoadedLatencyMs == nil)
+        #expect(entries.first?.uploadLoadedLatencyMs == nil)
+        #expect(entries.first?.colo == nil)
+        #expect(entries.first?.city == nil)
+        #expect(entries.first?.bytesTransferred == nil)
+        #expect(entries.first?.quality == nil)
+    }
+
+    @Test func migratesAVersionTwoStore() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        do {
+            let v2 = Schema(versionedSchema: HistorySchemaV2.self)
+            let container = try ModelContainer(for: v2, configurations: ModelConfiguration(schema: v2, url: url, cloudKitDatabase: .none))
+            let context = ModelContext(container)
+            context.insert(HistorySchemaV2.TestHistoryEntry(
+                date: Date(timeIntervalSince1970: 1_000_000), downloadMbps: 250, uploadMbps: 50,
+                pingMs: 12, jitterMs: nil, ispName: "Legacy ISP", connectionType: .wiredEthernet
+            ))
+            try context.save()
+        }
+        let container = try HistoryStore.open(at: url)
+        let entries = try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>())
+        #expect(entries.count == 1)
+        #expect(entries.first?.downloadMbps == 250)
+        #expect(entries.first?.jitterMs == nil)
+        #expect(entries.first?.connectionType == .wiredEthernet)
+        #expect(entries.first?.downloadLoadedLatencyMs == nil)
+        #expect(entries.first?.uploadLoadedLatencyMs == nil)
+        #expect(entries.first?.colo == nil)
+        #expect(entries.first?.city == nil)
+        #expect(entries.first?.bytesTransferred == nil)
+        #expect(entries.first?.quality == nil)
+    }
+
+    @Test func storesFullResultDetails() throws {
+        let container = HistoryStore.previewContainer()
+        let context = container.mainContext
+        HistoryStore.record(TestHistoryEntry(
+            downloadMbps: 487.3,
+            uploadMbps: 92.4,
+            pingMs: 11.2,
+            jitterMs: 1.4,
+            ispName: "Example Fiber",
+            connectionType: .wifi,
+            downloadLoadedLatencyMs: 21.5,
+            uploadLoadedLatencyMs: 27.1,
+            colo: "SJC",
+            city: "San Jose",
+            bytesTransferred: 538_000_000
+        ), in: context)
+        let saved = try #require(try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>()).first)
+        #expect(saved.downloadLoadedLatencyMs == 21.5)
+        #expect(saved.uploadLoadedLatencyMs == 27.1)
+        #expect(saved.colo == "SJC")
+        #expect(saved.city == "San Jose")
+        #expect(saved.bytesTransferred == 538_000_000)
+        #expect(saved.quality != nil)
+    }
+
+    @Test func entryKeepsTheWholeResult() throws {
+        let result = TestResult(
+            date: Date(timeIntervalSince1970: 1_000_000),
+            meta: NetworkMeta(colo: "SJC", city: "San Jose", ispName: "Example Fiber"),
+            idleLatency: try #require(LatencySummary(samples: [10, 12, 11])),
+            download: ThroughputSummary(bytes: 400, durationSeconds: 1, meanMbps: 90, medianMbps: 90, p25Mbps: 90, p75Mbps: 90, p90Mbps: 100),
+            downloadLoadedLatency: LatencySummary(samples: [20, 22, 24]),
+            upload: ThroughputSummary(bytes: 100, durationSeconds: 1, meanMbps: 40, medianMbps: 40, p25Mbps: 40, p75Mbps: 40, p90Mbps: 50),
+            uploadLoadedLatency: LatencySummary(samples: [30, 32, 34])
+        )
+        let entry = TestHistoryEntry(result: result, connectionType: .wifi)
+        #expect(entry.date == result.date)
+        #expect(entry.downloadMbps == 100)
+        #expect(entry.uploadMbps == 50)
+        #expect(entry.pingMs == 11)
+        #expect(entry.downloadLoadedLatencyMs == 22)
+        #expect(entry.uploadLoadedLatencyMs == 32)
+        #expect(entry.colo == "SJC")
+        #expect(entry.city == "San Jose")
+        #expect(entry.bytesTransferred == 500)
+        // Same grades in History as on the result screen.
+        #expect(result.quality != nil)
+        #expect(entry.quality == result.quality)
     }
 
     @Test func storesMissingJitter() throws {
