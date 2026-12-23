@@ -197,6 +197,25 @@ extension HistorySchemaV3.TestHistoryEntry {
             bytesTransferred: Int64(clamping: result.bytesTransferred)
         )
     }
+
+    /// An unsaved entry with the same values, to put back if a delete is
+    /// undone. A deleted model's own properties can't be relied on.
+    public func copy() -> TestHistoryEntry {
+        TestHistoryEntry(
+            date: date,
+            downloadMbps: downloadMbps,
+            uploadMbps: uploadMbps,
+            pingMs: pingMs,
+            jitterMs: jitterMs,
+            ispName: ispName,
+            connectionType: connectionType,
+            downloadLoadedLatencyMs: downloadLoadedLatencyMs,
+            uploadLoadedLatencyMs: uploadLoadedLatencyMs,
+            colo: colo,
+            city: city,
+            bytesTransferred: bytesTransferred
+        )
+    }
 }
 
 /// Every history schema version, oldest first, and how to get between them.

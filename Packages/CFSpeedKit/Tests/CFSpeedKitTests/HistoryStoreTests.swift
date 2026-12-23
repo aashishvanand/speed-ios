@@ -46,6 +46,32 @@ struct HistoryStoreTests {
         #expect(first.date == Date(timeIntervalSince1970: 1_000_000 + 3))
     }
 
+    @Test func aDeletedEntryCanBePutBack() throws {
+        let container = HistoryStore.previewContainer()
+        let context = container.mainContext
+        let original = TestHistoryEntry(
+            date: Date(timeIntervalSince1970: 1_000_000),
+            downloadMbps: 100, uploadMbps: 50, pingMs: 10, jitterMs: 1,
+            ispName: "Test ISP", connectionType: .wiredEthernet,
+            downloadLoadedLatencyMs: 20, uploadLoadedLatencyMs: 30,
+            colo: "SJC", city: "San Jose", bytesTransferred: 123
+        )
+        HistoryStore.record(original, in: context)
+        let csv = HistoryCSV.csv([original])
+        let copy = original.copy()
+        HistoryStore.delete([original], in: context)
+        #expect(try count(ModelContext(container)) == 0)
+
+        HistoryStore.record(copy, in: context)
+        let restored = try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>())
+        #expect(restored.count == 1)
+        #expect(HistoryCSV.csv(restored) == csv)
+        #expect(restored.first?.connectionType == .wiredEthernet)
+        #expect(restored.first?.uploadLoadedLatencyMs == 30)
+        #expect(restored.first?.city == "San Jose")
+        #expect(restored.first?.bytesTransferred == 123)
+    }
+
     private func temporaryStoreURL() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appending(path: "HistoryStoreTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

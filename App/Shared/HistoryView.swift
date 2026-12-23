@@ -10,6 +10,11 @@ struct HistoryView: View {
     /// The CSV of every entry, on disk, so the share sheet can hand the
     /// system a real file. Rewritten whenever a row is added or removed.
     @State private var exportURL: URL?
+    /// Copies of the rows just deleted, while the undo banner is up.
+    @State private var undoableEntries: [TestHistoryEntry] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControlEnabled
     private let health = HistoryHealth.shared
 
     var body: some View {
@@ -79,6 +84,8 @@ struct HistoryView: View {
                     healthBanner
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { undoBanner }
+            .task(id: undoableEntries.count) { await expireUndo() }
             #if !os(tvOS)
             .navigationTitle("History")
             #endif
@@ -114,7 +121,9 @@ struct HistoryView: View {
                 Text("This can't be undone.")
             }
             #if !os(tvOS)
-            .task(id: entries.count) {
+            // The rows themselves, not their count: at the retention limit a
+            // new result replaces the oldest and the count stays the same.
+            .task(id: entries.map(\.persistentModelID)) {
                 exportURL = try? writeCSVFile(named: "Edge Speed History.csv", HistoryCSV.csv(entries))
             }
             #endif
@@ -255,11 +264,58 @@ struct HistoryView: View {
         }
     }
 
+    /// Deletes in quick succession share one banner, and one Undo.
+    @ViewBuilder
+    private var undoBanner: some View {
+        if !undoableEntries.isEmpty {
+            HStack(spacing: 16) {
+                Text("\(undoableEntries.count) results deleted")
+                    .font(.subheadline)
+                Spacer(minLength: 0)
+                Button("Undo", action: undoDelete)
+                    .font(.subheadline.weight(.semibold))
+                    #if !os(tvOS)
+                    .buttonStyle(.borderless)
+                    #endif
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .frame(maxWidth: 560)
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
     private func delete(_ entry: TestHistoryEntry) {
-        HistoryStore.delete([entry], in: modelContext)
+        let copy = entry.copy()
+        withAnimation {
+            HistoryStore.delete([entry], in: modelContext)
+            undoableEntries.append(copy)
+        }
+        AccessibilityNotification.Announcement(String(localized: "Result deleted. Undo is available.")).post()
+    }
+
+    private func undoDelete() {
+        let restored = undoableEntries
+        withAnimation {
+            undoableEntries = []
+            for entry in restored { HistoryStore.record(entry, in: modelContext) }
+        }
+    }
+
+    /// Takes the banner down after a few seconds; each delete restarts the
+    /// wait. It stays up for VoiceOver and Switch Control, where reaching the
+    /// button can take longer than any timeout.
+    private func expireUndo() async {
+        guard !undoableEntries.isEmpty, !voiceOverEnabled, !switchControlEnabled else { return }
+        do { try await Task.sleep(for: .seconds(6)) } catch { return }
+        withAnimation { undoableEntries = [] }
     }
 
     private func clearAll() {
+        undoableEntries = []
         HistoryStore.deleteAll(in: modelContext)
     }
 }

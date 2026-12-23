@@ -19,6 +19,15 @@ store "What's New" text stays "First release."
 - **A test that moves almost no data says so.** It now ends with "Not Enough
   Data" instead of a 0 Mbps result.
 
+### App
+
+- **Cancelling a test brings back the last result** instead of leaving an
+  empty screen.
+- **Deleting a result from History can be undone** for a few seconds.
+- **History export always includes the newest result.** With History open, a
+  test that finished once 200 results were stored was missing from the file.
+- **Clear All reads correctly** when there is only one result.
+
 ### Mac
 
 - **A running test keeps the Mac awake** and isn't slowed by App Nap when the
