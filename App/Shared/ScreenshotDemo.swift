@@ -95,7 +95,7 @@ enum ScreenshotDemo {
         idleLatency: LatencySummary(samples: [10.8, 11.4, 10.9, 12.6, 11.1, 10.7, 13.0, 11.2, 10.9, 11.6, 12.1, 10.8, 11.0, 11.9, 10.6, 11.3, 12.4, 11.0, 10.9, 11.5])!,
         download: ThroughputSummary(bytes: 452_000_000, durationSeconds: 8, meanMbps: 452.1, medianMbps: 468.9, p25Mbps: 431.2, p75Mbps: 479.5, p90Mbps: 487.3),
         downloadLoadedLatency: LatencySummary(samples: [18.2, 21.5, 19.8, 24.1, 20.3, 22.7, 19.1, 23.4, 20.9, 21.8]),
-        upload: ThroughputSummary(bytes: 86_000_000, durationSeconds: 8, meanMbps: 86.4, medianMbps: 89.7, p25Mbps: 83.0, p75Mbps: 91.2, p90Mbps: 92.4),
+        upload: ThroughputSummary(bytes: 86_000_000, durationSeconds: 8, meanMbps: 92.4, medianMbps: 93.1, p25Mbps: 87.6, p75Mbps: 97.2, p90Mbps: 101.5),
         uploadLoadedLatency: LatencySummary(samples: [24.6, 27.9, 25.3, 29.8, 26.1, 28.4, 25.7, 27.2, 26.8, 30.1])
     )
 

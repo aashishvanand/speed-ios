@@ -91,8 +91,8 @@ public struct ConnectionSummary: Sendable, Equatable {
     public init?(result: TestResult) {
         guard result.quality != nil, let increase = result.loadedLatencyIncreaseMs else { return nil }
         self.init(
-            downloadMbps: result.download.p90Mbps,
-            uploadMbps: result.upload.p90Mbps,
+            downloadMbps: result.downloadMbps,
+            uploadMbps: result.uploadMbps,
             loadedLatencyIncreaseMs: increase
         )
     }

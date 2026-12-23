@@ -5,6 +5,17 @@ Each entry is one TestFlight build of the iOS, tvOS and macOS apps, labelled
 in `project.yml`. Version 1.0 hasn't shipped to the App Store yet, so its
 store "What's New" text stays "First release."
 
+## Unreleased
+
+### Engine
+
+- **Upload speed is the average after ramp-up, not the 90th percentile.** iOS
+  reports sent bytes in bursts, so the percentile could read about double the
+  real speed, or 0. Uploads saved in History by earlier builds keep their old
+  number.
+- **A test that moves almost no data says so.** It now ends with "Not Enough
+  Data" instead of a 0 Mbps result.
+
 ## 1.0 (4) — 2026-12-06
 
 ### Apple TV

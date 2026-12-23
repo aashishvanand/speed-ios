@@ -24,8 +24,8 @@ struct ShareCardData: Identifiable, Sendable {
 
     init(result: TestResult) {
         self.date = result.date
-        self.downloadMbps = result.download.p90Mbps
-        self.uploadMbps = result.upload.p90Mbps
+        self.downloadMbps = result.downloadMbps
+        self.uploadMbps = result.uploadMbps
         self.idleLatencyMs = result.idleLatency.medianMs
         self.downloadLoadedLatencyMs = result.downloadLoadedLatency?.medianMs
         self.uploadLoadedLatencyMs = result.uploadLoadedLatency?.medianMs

@@ -73,6 +73,69 @@ struct EnginePrimitiveTests {
         #expect(counter.snapshot().total == 8 * 10_000 * 3)
     }
 
+    /// Found by CodeRabbit on #46: a refused upload's bytes left the total
+    /// but stayed in the samples, which raised the average.
+    @Test("Refused bytes come out of the ticks they were counted in")
+    func subtractsFromTheRightTicks() {
+        let counter = ByteCounter()
+        counter.add(100)
+        let first = counter.add(50)
+        _ = counter.closeTick()
+        counter.add(100)
+        let second = counter.add(30)
+        #expect(counter.closeTick() == 280)
+        counter.add(100) // accepted traffic after the refused bytes went out
+        counter.subtract([first: 50, second: 30])
+        #expect(counter.closeTick() == 300)
+        #expect(counter.closedTicks == [100, 100, 100])
+    }
+
+    @Test("A phase's average leaves out bytes refused after their tick closed")
+    func phaseRebuildsSamples() async {
+        let outcome = await measureThroughput(
+            concurrency: 1, duration: 2, sampleInterval: 0.1,
+            lossWatch: LossWatch(), onTick: { _, _ in }
+        ) { counter in
+            /// Polls until `count` ticks have closed; false if the phase ended.
+            func waitForTicks(_ count: Int) async -> Bool {
+                while counter.closedTicks.count < count {
+                    do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
+                }
+                return true
+            }
+            // Tick 11 starts at 1.1 s or later, past the 1 s ramp-up.
+            guard await waitForTicks(11) else { return }
+            counter.add(100_000)
+            let tick = counter.add(50_000_000)
+            guard await waitForTicks(tick + 1) else { return }
+            counter.subtract([tick: 50_000_000])
+        }
+        #expect(outcome.summary.bytes == 100_000)
+        // 100 kB over about 1 s is 0.8 Mbps; the refused 50 MB would add 400.
+        #expect(outcome.summary.meanMbps > 0)
+        #expect(outcome.summary.meanMbps < 2)
+    }
+
+    @Test("A transfer reports which ticks its upload bytes were counted in")
+    func transferTracksTicks() async throws {
+        let counter = ByteCounter()
+        let delegate = TransferDelegate(direction: .upload(bodyLength: 100), counter: counter)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: URL(string: "https://unused.stub.test")!)
+        let outcome = try await withCheckedThrowingContinuation { continuation in
+            delegate.attach(continuation)
+            delegate.urlSession(session, task: task, didSendBodyData: 60, totalBytesSent: 60, totalBytesExpectedToSend: 100)
+            _ = counter.closeTick()
+            delegate.urlSession(session, task: task, didSendBodyData: 40, totalBytesSent: 100, totalBytesExpectedToSend: 100)
+            delegate.urlSession(session, task: task, didCompleteWithError: nil)
+        }
+        #expect(outcome.bytesSentByTick == [0: 60, 1: 40])
+        counter.subtract(outcome.bytesSentByTick)
+        #expect(counter.snapshot().total == 0)
+        #expect(counter.closedTicks == [0])
+    }
+
     @Test("OneShot lets exactly one caller win")
     func oneShot() async {
         let flag = OneShot()
@@ -99,6 +162,33 @@ struct EnginePrimitiveTests {
         let summary = summarize(totalBytes: 1, samples: samples, duration: 10)
         #expect(summary.p25Mbps == 100)
         #expect(summary.meanMbps == 100)
+    }
+
+    /// A 20 Mbps uplink whose send progress arrives in one burst every
+    /// second: one 200 ms tick in five reads 100 Mbps and the rest read 0.
+    @Test("Bursty upload progress reports the link's rate, not the bursts")
+    func burstyUploadHeadline() throws {
+        let samples = (0..<40).map { i -> ThroughputSample in
+            let start = Double(i) * 0.2
+            let mbps: Double = i % 5 == 4 ? 100 : 0
+            return ThroughputSample(start: start, end: start + 0.2, mbps: mbps)
+        }
+        let summary = summarize(totalBytes: 20_000_000, samples: samples, duration: 8)
+        let latency = try #require(LatencySummary(samples: [10, 11]))
+        let result = TestResult(meta: NetworkMeta(), idleLatency: latency, download: summary, downloadLoadedLatency: nil, upload: summary, uploadLoadedLatency: nil)
+        #expect(summary.p90Mbps == 100)
+        // One burst more or less in the 32-sample window moves it by 3.1.
+        #expect(abs(result.uploadMbps - 20) < 3.2)
+        #expect(result.downloadMbps == summary.p90Mbps)
+    }
+
+    @Test("The average weights a late, longer sample by its length")
+    func meanIsTimeWeighted() {
+        let samples = [
+            ThroughputSample(start: 2, end: 3, mbps: 100),
+            ThroughputSample(start: 3, end: 6, mbps: 20),
+        ]
+        #expect(summarize(totalBytes: 1, samples: samples, duration: 6).meanMbps == 40)
     }
 }
 

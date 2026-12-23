@@ -56,8 +56,8 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
     init(result: TestResult, connectionType: ConnectionType) {
         self.init(
             id: String(result.date.timeIntervalSince1970),
-            downloadMbps: result.download.p90Mbps,
-            uploadMbps: result.upload.p90Mbps,
+            downloadMbps: result.downloadMbps,
+            uploadMbps: result.uploadMbps,
             latencyMs: result.idleLatency.medianMs,
             jitterMs: result.idleLatency.jitterMs,
             connection: connectionType.displayName,
