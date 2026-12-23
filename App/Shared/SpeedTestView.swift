@@ -252,8 +252,8 @@ struct SpeedTestView: View {
 
     #if os(tvOS)
     /// The header with History and Options beside it, then — once there are
-    /// results — the numbers and the cards side by side, so a whole result
-    /// fits on one TV screen without scrolling.
+    /// results — the numbers, the network cards and the latency card in three
+    /// columns, so a whole result fits on one TV screen without scrolling.
     private var tvLayout: some View {
         VStack(spacing: 28) {
             ZStack(alignment: .trailing) {
@@ -266,20 +266,23 @@ struct SpeedTestView: View {
             }
 
             if let result = runner.result {
-                HStack(alignment: .top, spacing: 48) {
+                HStack(alignment: .top, spacing: 36) {
                     VStack(spacing: 28) { numbersAndAction }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 680)
-                    VStack(spacing: 20) { resultSections(result) }
+                        .frame(maxWidth: 520)
+                    VStack(spacing: 20) { networkSections(result) }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 680)
+                        .frame(maxWidth: 584)
+                    VStack(spacing: 20) { latencySection(result) }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 584)
                 }
             } else {
                 VStack(spacing: 28) { numbersAndAction }
                     .frame(maxWidth: 640)
             }
         }
-        .frame(maxWidth: 1500)
+        .frame(maxWidth: 1760)
         .focusScope(focusNamespace)
     }
     #endif
@@ -317,13 +320,19 @@ struct SpeedTestView: View {
     /// The detail cards shown once a run has finished.
     @ViewBuilder
     private func resultSections(_ result: TestResult) -> some View {
+        networkSections(result)
+        latencySection(result)
+    }
+
+    /// Everything but latency, which has its own column on tvOS.
+    @ViewBuilder
+    private func networkSections(_ result: TestResult) -> some View {
         // No quality card when a metric the scoring needs went unmeasured:
         // better a missing card than a grade we can't stand behind.
         if let quality = result.quality {
             qualitySection(quality)
         }
         serverSection(result.meta)
-        latencySection(result)
     }
 
     /// Tells VoiceOver what the run is doing at each step — but not the 5 Hz
