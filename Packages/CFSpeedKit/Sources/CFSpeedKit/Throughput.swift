@@ -274,7 +274,7 @@ func nextTickOffset(after previous: TimeInterval, now: TimeInterval, interval: T
 /// (`sleep(until:)`), so scheduling jitter never accumulates into drift, and
 /// each tick's Mbps is computed from the *measured* time since the previous
 /// snapshot rather than the nominal interval.
-private func measureThroughput(
+func measureThroughput(
     concurrency: Int,
     duration: TimeInterval,
     sampleInterval: TimeInterval,

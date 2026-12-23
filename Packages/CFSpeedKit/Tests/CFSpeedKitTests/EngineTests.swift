@@ -90,6 +90,32 @@ struct EnginePrimitiveTests {
         #expect(counter.closedTicks == [100, 100, 100])
     }
 
+    @Test("A phase's average leaves out bytes refused after their tick closed")
+    func phaseRebuildsSamples() async {
+        let outcome = await measureThroughput(
+            concurrency: 1, duration: 2, sampleInterval: 0.1,
+            lossWatch: LossWatch(), onTick: { _, _ in }
+        ) { counter in
+            /// Polls until `count` ticks have closed; false if the phase ended.
+            func waitForTicks(_ count: Int) async -> Bool {
+                while counter.closedTicks.count < count {
+                    do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
+                }
+                return true
+            }
+            // Tick 11 starts at 1.1 s or later, past the 1 s ramp-up.
+            guard await waitForTicks(11) else { return }
+            counter.add(100_000)
+            let tick = counter.add(50_000_000)
+            guard await waitForTicks(tick + 1) else { return }
+            counter.subtract([tick: 50_000_000])
+        }
+        #expect(outcome.summary.bytes == 100_000)
+        // 100 kB over about 1 s is 0.8 Mbps; the refused 50 MB would add 400.
+        #expect(outcome.summary.meanMbps > 0)
+        #expect(outcome.summary.meanMbps < 2)
+    }
+
     @Test("A transfer reports which ticks its upload bytes were counted in")
     func transferTracksTicks() async throws {
         let counter = ByteCounter()
