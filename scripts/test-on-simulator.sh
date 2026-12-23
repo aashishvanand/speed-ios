@@ -27,7 +27,9 @@ print(ids[0])' "$platform" "$device")
 # Boot first: a simulator still booting freezes the first seconds of the test
 # run and trips the timing assertions. Shut it down after, so it doesn't slow
 # whatever runs next, unless it was already running for someone else.
-if xcrun simctl boot "$id" 2>/dev/null; then
+# (`simctl boot` succeeds on a running simulator too, so check first.)
+if ! xcrun simctl list devices booted | grep -q "$id"; then
+  xcrun simctl boot "$id"
   trap 'xcrun simctl shutdown "$id" || true' EXIT
 fi
 xcrun simctl bootstatus "$id" -b
