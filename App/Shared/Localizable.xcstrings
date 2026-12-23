@@ -7,6 +7,9 @@
     "A full test moves as much data as this link can carry for about 16 seconds — up to around 1 GB each way on a very fast connection, far less at typical cellular speeds." : {
 
     },
+    "Below the speed needed for HD streaming." : {
+
+    },
     "Cancel" : {
 
     },
@@ -35,6 +38,21 @@
 
     },
     "Edge Speed is an independent app. It isn't affiliated with or endorsed by Cloudflare. Tests run against speed.cloudflare.com, which receives your IP address and the measurements." : {
+
+    },
+    "Enough for 1080p HD streaming." : {
+
+    },
+    "Enough for 4K streaming on %lld screens." : {
+
+    },
+    "Enough for 4K streaming on 1 screen." : {
+
+    },
+    "Enough for 4K streaming on 4 or more screens." : {
+
+    },
+    "Enough for 720p HD streaming." : {
 
     },
     "Export" : {
@@ -85,6 +103,12 @@
     "Shows the address" : {
 
     },
+    "Smooth 1080p HD video calls." : {
+
+    },
+    "Smooth 720p HD video calls." : {
+
+    },
     "Start Test" : {
 
     },
@@ -95,6 +119,12 @@
 
     },
     "This network may be metered" : {
+
+    },
+    "Video calls may struggle at this bandwidth." : {
+
+    },
+    "Video calls may stutter while the connection is busy." : {
 
     },
     "Warn on Metered Networks" : {
