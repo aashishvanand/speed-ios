@@ -170,9 +170,10 @@ func nextDownloadRequestSize(requested: Int, received: UInt64, elapsed: TimeInte
 
 /// Size of a worker's next upload body, by the same rule as downloads: about
 /// `targetDownloadRequestSeconds` at the last request's rate. On a fast
-/// uplink a fixed 5 MB body takes a few milliseconds, so the request's round
+/// uplink a small fixed body takes a few milliseconds, so the request's round
 /// trip and setup become a large share of each one and understate the
-/// result. Never below `floor` (the configured size) or past `ceiling`, the
+/// result; on a slow one a large body never finishes within the phase, and
+/// its bytes are counted when they are buffered rather than when they leave. Never below `floor` (the configured size) or past `ceiling`, the
 /// shared buffer every worker slices its body from.
 func nextUploadRequestSize(requested: Int, sent: UInt64, elapsed: TimeInterval, floor: Int, ceiling: Int) -> Int {
     nextRequestSize(requested: requested, transferred: sent, elapsed: elapsed, floor: floor, ceiling: ceiling)

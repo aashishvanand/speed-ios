@@ -471,6 +471,29 @@ struct UploadRequestSizeTests {
         let next = nextUploadRequestSize(requested: floor, sent: 1_000_000, elapsed: 0.001, floor: floor, ceiling: ceiling)
         #expect(next == floor)
     }
+
+    /// #13: with 5 MB bodies nothing finished on a slow uplink, so the phase
+    /// saw one opening burst and then 0.
+    @Test func firstBodiesClearTheRampUpOnASlowUplink() {
+        let config = SpeedTestConfig.default
+        let firstRoundBits = Double(config.uploadBytesPerRequest * config.concurrency * 8)
+        #expect(firstRoundBits / 1_000_000 < rampUpSeconds(forDuration: config.uploadDuration))
+    }
+
+    @Test func defaultSizeReachesAFastLinksRateWithinTheRampUp() {
+        // One worker's share of 1 Gbps, 50 ms round trip.
+        let config = SpeedTestConfig.default
+        let bytesPerSecond = 125_000_000.0 / Double(config.concurrency)
+        var size = config.uploadBytesPerRequest
+        var elapsed: TimeInterval = 0
+        while Double(size) < bytesPerSecond * 0.9 {
+            let took = 0.05 + Double(size) / bytesPerSecond
+            elapsed += took
+            size = nextUploadRequestSize(requested: size, sent: UInt64(size), elapsed: took, floor: config.uploadBytesPerRequest, ceiling: ceiling)
+            guard elapsed < 10 else { break }
+        }
+        #expect(elapsed < rampUpSeconds(forDuration: config.uploadDuration))
+    }
 }
 
 @Suite("Latency probe")
