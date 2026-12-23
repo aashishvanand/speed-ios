@@ -73,7 +73,7 @@ enum ScreenshotDemo {
         let upload = samples(peak: 92, count: 40, seed: 11)
         switch scene {
         case .download:
-            runner.showDemoState(phase: .download, result: nil, downloadSamples: Array(download.prefix(27)), uploadSamples: [], latencyMs: 19)
+            runner.showDemoState(phase: .download, result: nil, downloadSamples: Array(download.prefix(27)), uploadSamples: [], latencyMs: 19, downloadLatencySamples: [12.4, 15.8, 21.5, 19.8, 24.1, 20.3, 22.7, 19.1])
         case .result, .details, .history:
             runner.showDemoState(phase: .finished, result: result, downloadSamples: download, uploadSamples: upload, latencyMs: 11)
         }

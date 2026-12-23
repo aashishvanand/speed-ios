@@ -384,7 +384,14 @@ struct SpeedTestView: View {
         case .upload: text = "Testing upload speed"
         case .finished:
             guard let result = runner.result else { return }
-            text = "Test complete. Download \(SpeedFormat.text(result.download.p90Mbps)), upload \(SpeedFormat.text(result.upload.p90Mbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds."
+            var summary = String(localized: "Test complete. Download \(SpeedFormat.text(result.download.p90Mbps)), upload \(SpeedFormat.text(result.upload.p90Mbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds")
+            if let dlLoaded = result.downloadLoadedLatency?.medianMs {
+                summary += String(localized: ", download loaded latency \(SpeedFormat.number(dlLoaded, fractionDigits: 0)) milliseconds")
+            }
+            if let ulLoaded = result.uploadLoadedLatency?.medianMs {
+                summary += String(localized: ", upload loaded latency \(SpeedFormat.number(ulLoaded, fractionDigits: 0)) milliseconds")
+            }
+            text = summary + "."
         case .failed(let failure):
             text = "Test failed. \(failure.title)."
         case .idle:
@@ -944,14 +951,36 @@ struct SpeedTestView: View {
 /// The big number with the live throughput graph behind it.
 private struct HeroCard: View {
     let runner: SpeedTestRunner
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Scales with Dynamic Type, unlike a fixed point size.
     @ScaledMetric(relativeTo: .largeTitle) private var valueFontSize: CGFloat = 72
 
     var body: some View {
         ZStack {
-            ThroughputGraph(samples: heroSamples, color: heroGraphColor, blurred: runner.phase == .finished)
-                .clipShape(.rect(cornerRadius: 32))
+            ThroughputGraph(
+                samples: heroSamples,
+                color: heroGraphColor,
+                latencySamples: heroLatencySamples,
+                blurred: runner.phase == .finished
+            )
+            .clipShape(.rect(cornerRadius: 32))
+
+            if let maxLatencyMs = heroLatencyMaxMs {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Text("0–\(SpeedFormat.milliseconds(maxLatencyMs))")
+                            .font(.caption2.monospacedDigit())
+                            // Plain orange is too pale to read on light glass.
+                            .foregroundStyle(QualityGrade.poor.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
+                            .padding(.horizontal, 14)
+                            .padding(.top, 10)
+                    }
+                    Spacer()
+                }
+            }
 
             VStack(spacing: 6) {
                 Image(systemName: heroIcon)
@@ -1019,6 +1048,19 @@ private struct HeroCard: View {
         case .finished: return runner.downloadSamples
         default: return []
         }
+    }
+
+    private var heroLatencySamples: [Double] {
+        switch runner.phase {
+        case .download: return runner.downloadLatencySamples
+        case .upload: return runner.uploadLatencySamples
+        default: return []
+        }
+    }
+
+    private var heroLatencyMaxMs: Double? {
+        guard let maxVal = heroLatencySamples.max(), maxVal > 0 else { return nil }
+        return (maxVal * 1.25).rounded(.up)
     }
 
     private var heroGraphColor: Color {
@@ -1199,36 +1241,62 @@ private struct AdaptiveRow<Label: View, Value: View>: View {
 private struct ThroughputGraph: View {
     let samples: [Double]
     let color: Color
+    var latencySamples: [Double] = []
+    var latencyColor: Color = .orange
     var blurred: Bool = false
 
     var body: some View {
         Canvas { context, size in
-            guard samples.count > 1 else { return }
-            let maxValue = max(samples.max() ?? 1, 1) * 1.25
-            let stepX = size.width / CGFloat(samples.count - 1)
-            let points = samples.enumerated().map { index, value in
-                CGPoint(x: CGFloat(index) * stepX, y: size.height * (1 - CGFloat(value / maxValue)))
+            if samples.count > 1 {
+                let maxValue = max(samples.max() ?? 1, 1) * 1.25
+                let stepX = size.width / CGFloat(samples.count - 1)
+                let points = samples.enumerated().map { index, value in
+                    CGPoint(x: CGFloat(index) * stepX, y: size.height * (1 - CGFloat(value / maxValue)))
+                }
+
+                let line = smoothPath(through: points)
+                var area = line
+                area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
+                area.addLine(to: CGPoint(x: points[0].x, y: size.height))
+                area.closeSubpath()
+
+                context.fill(
+                    area,
+                    with: .linearGradient(
+                        Gradient(colors: [color.opacity(0.28), color.opacity(0.02)]),
+                        startPoint: CGPoint(x: 0, y: 0),
+                        endPoint: CGPoint(x: 0, y: size.height)
+                    )
+                )
+                context.stroke(
+                    line,
+                    with: .color(color.opacity(blurred ? 0.85 : 0.7)),
+                    lineWidth: blurred ? 2.5 : 2
+                )
             }
 
-            let line = smoothPath(through: points)
-            var area = line
-            area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
-            area.addLine(to: CGPoint(x: points[0].x, y: size.height))
-            area.closeSubpath()
-
-            context.fill(
-                area,
-                with: .linearGradient(
-                    Gradient(colors: [color.opacity(0.28), color.opacity(0.02)]),
-                    startPoint: CGPoint(x: 0, y: 0),
-                    endPoint: CGPoint(x: 0, y: size.height)
-                )
-            )
-            context.stroke(
-                line,
-                with: .color(color.opacity(blurred ? 0.85 : 0.7)),
-                lineWidth: blurred ? 2.5 : 2
-            )
+            // Loaded latency overlay on its own independent ms scale.
+            if !latencySamples.isEmpty {
+                let maxLatency = max(latencySamples.max() ?? 1, 1) * 1.25
+                let count = latencySamples.count
+                let latencyPoints: [CGPoint] = latencySamples.enumerated().map { index, ms in
+                    let x = count == 1 ? size.width / 2 : size.width * CGFloat(index) / CGFloat(count - 1)
+                    let y = size.height * (1 - CGFloat(max(0, ms) / maxLatency))
+                    return CGPoint(x: x, y: y)
+                }
+                if latencyPoints.count > 1 {
+                    let latencyLine = smoothPath(through: latencyPoints)
+                    context.stroke(
+                        latencyLine,
+                        with: .color(latencyColor.opacity(0.75)),
+                        style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])
+                    )
+                }
+                for point in latencyPoints {
+                    let dot = Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5))
+                    context.fill(dot, with: .color(latencyColor.opacity(0.85)))
+                }
+            }
         }
         .blur(radius: blurred ? 6 : 0)
     }
