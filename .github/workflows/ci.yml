@@ -62,8 +62,11 @@ jobs:
           # the test run and trips the timing assertions.
           xcrun simctl boot "$id" || true
           xcrun simctl bootstatus "$id" -b
+          # One test at a time: the runner tests measure real elapsed time,
+          # and running every suite at once starves them on a CI simulator.
           xcodebuild test \
             -scheme CFSpeedKit \
+            -parallel-testing-enabled NO \
             -destination "platform=${{ matrix.platform }} Simulator,id=$id"
 
   apps:
