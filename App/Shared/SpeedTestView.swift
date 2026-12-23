@@ -951,6 +951,8 @@ struct SpeedTestView: View {
 /// The big number with the live throughput graph behind it.
 private struct HeroCard: View {
     let runner: SpeedTestRunner
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Scales with Dynamic Type, unlike a fixed point size.
     @ScaledMetric(relativeTo: .largeTitle) private var valueFontSize: CGFloat = 72
@@ -971,7 +973,8 @@ private struct HeroCard: View {
                         Spacer()
                         Text("0–\(SpeedFormat.milliseconds(maxLatencyMs))")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.orange)
+                            // Plain orange is too pale to read on light glass.
+                            .foregroundStyle(QualityGrade.poor.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
                             .padding(.horizontal, 14)
                             .padding(.top, 10)
                     }
