@@ -1,16 +1,20 @@
 name: CI
 
-# Runs on pushes to dev and pull requests targeting dev or testflight, plus
-# manual dispatch from the Actions tab. Releases are built by Xcode Cloud from
-# the testflight branch (see ci_scripts/).
+# Runs on pull requests targeting dev or testflight, plus manual dispatch from
+# the Actions tab. Merges to dev aren't tested again: the pull request already
+# was, and the one from dev to testflight tests the combination. Releases are
+# built by Xcode Cloud from the testflight branch (see ci_scripts/).
+#
+# Two jobs, not one per platform: GitHub is often short of macOS runners, and
+# every extra job is another chance that one never starts and fails the run.
 on:
-  push:
-    branches:
-      - dev
   pull_request:
     branches:
       - dev
       - testflight
+    paths-ignore:
+      - "**.md"
+      - LICENSE
   workflow_dispatch:
 
 # Read the code, nothing else.
@@ -21,76 +25,48 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# `!cancelled()` on the later steps: one platform failing shouldn't hide how
+# the others did.
 jobs:
   engine:
     name: CFSpeedKit tests
     runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Run unit tests
+      # The live integration test skips itself unless CF_SPEEDTEST_LIVE=1, so
+      # CI never sends speed-test traffic.
+      - name: Test on macOS
         working-directory: Packages/CFSpeedKit
-        # The live integration test skips itself unless CF_SPEEDTEST_LIVE=1,
-        # so CI never sends speed-test traffic.
         run: swift test
-
-  engine-simulators:
-    name: CFSpeedKit tests (${{ matrix.platform }})
-    runs-on: macos-26
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: iOS
-            device: iPhone
-          - platform: tvOS
-            device: Apple TV
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Run unit tests
-        working-directory: Packages/CFSpeedKit
-        # Use whichever matching simulator the runner image ships rather than
-        # hard-coding a model name that changes between Xcode releases.
-        run: |
-          id=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          rt = "${{ matrix.platform }}"
-          devs = json.load(sys.stdin)["devices"]
-          ids = [d["udid"] for k, v in sorted(devs.items(), reverse=True) if f".{rt}-" in k
-                 for d in v if d["name"].startswith("${{ matrix.device }}")]
-          print(ids[0])')
-          # Boot first: a simulator still booting freezes the first seconds of
-          # the test run and trips the timing assertions.
-          xcrun simctl boot "$id" || true
-          xcrun simctl bootstatus "$id" -b
-          # One test at a time: the runner tests measure real elapsed time,
-          # and running every suite at once starves them on a CI simulator.
-          xcodebuild test \
-            -scheme CFSpeedKit \
-            -parallel-testing-enabled NO \
-            -destination "platform=${{ matrix.platform }} Simulator,id=$id"
+      - name: Test on iOS
+        if: ${{ !cancelled() }}
+        run: scripts/test-on-simulator.sh iOS iPhone
+      - name: Test on tvOS
+        if: ${{ !cancelled() }}
+        run: scripts/test-on-simulator.sh tvOS "Apple TV"
 
   apps:
-    name: Build ${{ matrix.scheme }}
+    name: Build apps
     runs-on: macos-26
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - scheme: CFSpeed
-            destination: generic/platform=iOS Simulator
-          - scheme: CFSpeed-tvOS
-            destination: generic/platform=tvOS Simulator
-          - scheme: CFSpeed-macOS
-            destination: platform=macOS
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Generate project
+        id: project
         # The same pinned, checksum-verified XcodeGen that Xcode Cloud uses.
         run: sh ci_scripts/ci_post_clone.sh
-      - name: Build
-        run: |
-          xcodebuild build \
-            -project CFSpeed.xcodeproj \
-            -scheme "${{ matrix.scheme }}" \
-            -destination "${{ matrix.destination }}" \
-            CODE_SIGNING_ALLOWED=NO
+      - name: Build for iOS
+        run: >-
+          xcodebuild build -project CFSpeed.xcodeproj -scheme CFSpeed
+          -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO
+      - name: Build for tvOS
+        if: ${{ !cancelled() && steps.project.outcome == 'success' }}
+        run: >-
+          xcodebuild build -project CFSpeed.xcodeproj -scheme CFSpeed-tvOS
+          -destination "generic/platform=tvOS Simulator" CODE_SIGNING_ALLOWED=NO
+      - name: Build for macOS
+        if: ${{ !cancelled() && steps.project.outcome == 'success' }}
+        run: >-
+          xcodebuild build -project CFSpeed.xcodeproj -scheme CFSpeed-macOS
+          -destination "platform=macOS" CODE_SIGNING_ALLOWED=NO
