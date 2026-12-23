@@ -350,14 +350,7 @@ struct SpeedTestView: View {
     }
 
     private func saveHistoryEntry(for result: TestResult) {
-        let entry = TestHistoryEntry(
-            downloadMbps: result.download.p90Mbps,
-            uploadMbps: result.upload.p90Mbps,
-            pingMs: result.idleLatency.medianMs,
-            jitterMs: result.idleLatency.jitterMs,
-            ispName: result.meta.ispName,
-            connectionType: connectivity.connectionType
-        )
+        let entry = TestHistoryEntry(result: result, connectionType: connectivity.connectionType)
         HistoryStore.record(entry, in: modelContext)
     }
 
@@ -624,23 +617,57 @@ struct SpeedTestView: View {
     // MARK: - Latency measurements
 
     private func latencySection(_ result: TestResult) -> some View {
-        card(title: "Latency Measurements") {
+        let hasRPM = SpeedFormat.responsivenessRPM(loadedLatencyMs: result.downloadLoadedLatency?.medianMs) != nil
+            || SpeedFormat.responsivenessRPM(loadedLatencyMs: result.uploadLoadedLatency?.medianMs) != nil
+        return card(title: "Latency Measurements") {
             VStack(spacing: 10) {
                 latencyRow(label: "Unloaded", summary: result.idleLatency)
                 Divider()
-                latencyRow(label: "During download", summary: result.downloadLoadedLatency)
+                latencyRow(label: "During download", summary: result.downloadLoadedLatency, showsRPM: true)
                 Divider()
-                latencyRow(label: "During upload", summary: result.uploadLoadedLatency)
+                latencyRow(label: "During upload", summary: result.uploadLoadedLatency, showsRPM: true)
+                if let grade = result.bufferbloatGrade, let increase = result.loadedLatencyIncreaseMs {
+                    Divider()
+                    bufferbloatRow(grade: grade, increaseMs: increase)
+                    if grade.needsRouterTip {
+                        Text("Turning on Smart Queue, SQM, or similar on your router usually helps. Some latency rise is normal on cellular.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if hasRPM {
+                    Text("RPM is an estimate from loaded latency (60,000 ÷ ms); a full responsiveness test measures it differently.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
 
-    private func latencyRow(label: String, summary: LatencySummary?) -> some View {
-        AdaptiveRow {
+    private func bufferbloatRow(grade: BufferbloatGrade, increaseMs: Double) -> some View {
+        let detail = "\(grade.rawValue) (+\(SpeedFormat.milliseconds(increaseMs)))"
+        return AdaptiveRow {
+            Text("Bufferbloat").foregroundStyle(.secondary)
+        } value: {
+            Text(detail)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabelAndValue(String(localized: "Bufferbloat"), String(localized: "Grade \(grade.rawValue), plus \(SpeedFormat.milliseconds(increaseMs))"))
+    }
+
+    private func latencyRow(label: String, summary: LatencySummary?, showsRPM: Bool = false) -> some View {
+        let rpm = showsRPM ? SpeedFormat.responsivenessRPM(loadedLatencyMs: summary?.medianMs) : nil
+        return AdaptiveRow {
             Text(label).foregroundStyle(.secondary)
         } value: {
             if let summary {
-                Text(latencyText(summary))
+                Text(latencyText(summary, rpm: rpm))
                     .monospacedDigit()
             } else {
                 Text("Not measured")
@@ -648,13 +675,32 @@ struct SpeedTestView: View {
             }
         }
         .font(.subheadline)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabelAndValue(label, latencyAccessibilityText(summary, rpm: rpm))
     }
 
-    private func latencyText(_ summary: LatencySummary) -> String {
-        let average = "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) avg"
-        guard let jitter = summary.jitterMs else { return average }
-        return "\(average) · \(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"
+    private func latencyText(_ summary: LatencySummary, rpm: Int?) -> String {
+        let average = String(localized: "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) avg")
+        var parts = [average]
+        if let jitter = summary.jitterMs {
+            parts.append(String(localized: "\(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"))
+        }
+        if let rpm {
+            parts.append(String(localized: "~\(rpm.formatted(.number.grouping(.automatic))) RPM est."))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func latencyAccessibilityText(_ summary: LatencySummary?, rpm: Int?) -> String {
+        guard let summary else { return String(localized: "Not measured") }
+        var parts = [String(localized: "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) average")]
+        if let jitter = summary.jitterMs {
+            parts.append(String(localized: "\(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"))
+        }
+        if let rpm {
+            parts.append(String(localized: "estimated \(rpm) round trips per minute"))
+        }
+        return parts.joined(separator: ", ")
     }
 
     // MARK: - Shared card container

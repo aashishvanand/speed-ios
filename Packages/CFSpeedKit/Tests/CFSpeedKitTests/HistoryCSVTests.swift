@@ -4,12 +4,33 @@ import Testing
 
 @Suite("History CSV export")
 struct HistoryCSVTests {
-    private func row(isp: String?, connection: String = "Wi-Fi", jitter: Double? = 1.5, at seconds: TimeInterval = 0) -> HistoryCSV.Row {
+    private func row(
+        isp: String?,
+        connection: String = "Wi-Fi",
+        jitter: Double? = 1.5,
+        at seconds: TimeInterval = 0,
+        downloadLoadedLatencyMs: Double? = nil,
+        uploadLoadedLatencyMs: Double? = nil,
+        colo: String? = nil,
+        city: String? = nil,
+        bytesTransferred: Int64? = nil,
+        videoStreaming: String? = nil,
+        onlineGaming: String? = nil,
+        videoChatting: String? = nil
+    ) -> HistoryCSV.Row {
         HistoryCSV.Row(
             date: Date(timeIntervalSince1970: 1_800_000_000 + seconds),
             connection: connection,
             downloadMbps: 487.5, uploadMbps: 92, latencyMs: 11, jitterMs: jitter,
-            isp: isp
+            isp: isp,
+            downloadLoadedLatencyMs: downloadLoadedLatencyMs,
+            uploadLoadedLatencyMs: uploadLoadedLatencyMs,
+            colo: colo,
+            city: city,
+            bytesTransferred: bytesTransferred,
+            videoStreaming: videoStreaming,
+            onlineGaming: onlineGaming,
+            videoChatting: videoChatting
         )
     }
 
@@ -17,23 +38,35 @@ struct HistoryCSVTests {
         HistoryCSV.csv(rows).components(separatedBy: "\n")
     }
 
+    private let emptyExtras = ",,,,,,,,"
+
     @Test func writesAHeaderAndOneLinePerRow() {
-        let out = lines([row(isp: "Example Fiber")])
+        let out = lines([row(
+            isp: "Example Fiber",
+            downloadLoadedLatencyMs: 21.5,
+            uploadLoadedLatencyMs: 28.0,
+            colo: "SJC",
+            city: "San Jose",
+            bytesTransferred: 538_000_000,
+            videoStreaming: "Great",
+            onlineGaming: "Good",
+            videoChatting: "Good"
+        )])
         #expect(out == [
             HistoryCSV.header,
-            "2027-01-15T08:00:00Z,Wi-Fi,487.5,92.0,11.0,1.5,Example Fiber",
+            "2027-01-15T08:00:00Z,Wi-Fi,487.5,92.0,11.0,1.5,Example Fiber,21.5,28.0,SJC,San Jose,538000000,Great,Good,Good",
         ])
     }
 
     @Test func listsOldestFirst() {
         // Rows arrive newest first, as the history list shows them.
         let out = lines([row(isp: "New", at: 60), row(isp: "Old", at: 0)])
-        #expect(out[1].hasSuffix(",Old"))
-        #expect(out[2].hasSuffix(",New"))
+        #expect(out[1].hasSuffix(",Old\(emptyExtras)"))
+        #expect(out[2].hasSuffix(",New\(emptyExtras)"))
     }
 
-    @Test func leavesAMissingJitterAndISPEmpty() {
-        #expect(lines([row(isp: nil, jitter: nil)])[1].hasSuffix(",11.0,,"))
+    @Test func leavesMissingFieldsEmpty() {
+        #expect(lines([row(isp: nil, jitter: nil)])[1].hasSuffix(",11.0,,\(emptyExtras)"))
     }
 
     @Test("Formula-leading text is neutralized", arguments: [
@@ -45,7 +78,12 @@ struct HistoryCSVTests {
         ("\rCR ISP", "\"'\rCR ISP\""),
     ])
     func neutralizesFormulas(isp: String, expected: String) {
-        #expect(lines([row(isp: isp)])[1].hasSuffix(",\(expected)"))
+        #expect(lines([row(isp: isp)])[1].hasSuffix(",\(expected)\(emptyExtras)"))
+    }
+
+    @Test func neutralizesFormulasInColoAndCity() {
+        let out = lines([row(isp: "Acme", colo: "=CMD()", city: "+City")])
+        #expect(out[1].hasSuffix(",Acme,,,'=CMD(),'+City,,,,"))
     }
 
     @Test func leavesOrdinaryTextAlone() {
@@ -55,7 +93,7 @@ struct HistoryCSVTests {
     }
 
     @Test func escapesCommasAndQuotesPerRFC4180() {
-        #expect(lines([row(isp: "Acme, \"Inc\"")])[1].hasSuffix(",\"Acme, \"\"Inc\"\"\""))
+        #expect(lines([row(isp: "Acme, \"Inc\"")])[1].hasSuffix(",\"Acme, \"\"Inc\"\"\"\(emptyExtras)"))
     }
 
     /// Swift reads "\r\n" as one Character equal to neither "\r" nor "\n",

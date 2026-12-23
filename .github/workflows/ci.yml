@@ -1,10 +1,16 @@
 name: CI
 
-# Manual only. This repo is private, so macOS runner minutes come out of the
-# monthly Actions allowance at 10x the Linux rate. Releases are built by Xcode
-# Cloud from the testflight branch (see ci_scripts/). Run this by hand from
-# the Actions tab when you want a full check across all platforms.
+# Runs on pushes to dev and pull requests targeting dev or testflight, plus
+# manual dispatch from the Actions tab. Releases are built by Xcode Cloud from
+# the testflight branch (see ci_scripts/).
 on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+      - testflight
   workflow_dispatch:
 
 # Read the code, nothing else.
@@ -20,7 +26,7 @@ jobs:
     name: CFSpeedKit tests
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run unit tests
         working-directory: Packages/CFSpeedKit
         # The live integration test skips itself unless CF_SPEEDTEST_LIVE=1,
@@ -39,7 +45,7 @@ jobs:
           - platform: tvOS
             device: Apple TV
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run unit tests
         working-directory: Packages/CFSpeedKit
         # Use whichever matching simulator the runner image ships rather than
@@ -56,8 +62,11 @@ jobs:
           # the test run and trips the timing assertions.
           xcrun simctl boot "$id" || true
           xcrun simctl bootstatus "$id" -b
+          # One test at a time: the runner tests measure real elapsed time,
+          # and running every suite at once starves them on a CI simulator.
           xcodebuild test \
             -scheme CFSpeedKit \
+            -parallel-testing-enabled NO \
             -destination "platform=${{ matrix.platform }} Simulator,id=$id"
 
   apps:
@@ -74,7 +83,7 @@ jobs:
           - scheme: CFSpeed-macOS
             destination: platform=macOS
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Generate project
         # The same pinned, checksum-verified XcodeGen that Xcode Cloud uses.
         run: sh ci_scripts/ci_post_clone.sh

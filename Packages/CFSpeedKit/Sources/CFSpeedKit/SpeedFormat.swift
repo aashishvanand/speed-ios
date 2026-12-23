@@ -52,4 +52,15 @@ public enum SpeedFormat {
     public static func bytes(_ count: UInt64, locale: Locale = .current) -> String {
         Int64(clamping: count).formatted(.byteCount(style: .file).locale(locale))
     }
+
+    /// Estimated responsiveness in round trips per minute (60,000 ÷ loaded
+    /// latency in ms), from the IETF "Responsiveness under Working Conditions"
+    /// metric concept. Returns `nil` when loaded latency wasn't measured or is
+    /// non-positive / non-finite.
+    public static func responsivenessRPM(loadedLatencyMs: Double?) -> Int? {
+        guard let loadedLatencyMs, loadedLatencyMs.isFinite, loadedLatencyMs > 0 else { return nil }
+        let rpm = (60_000.0 / loadedLatencyMs).rounded()
+        guard rpm.isFinite, rpm >= 0, rpm < Double(Int.max) else { return nil }
+        return Int(rpm)
+    }
 }
