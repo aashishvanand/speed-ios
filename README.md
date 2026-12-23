@@ -38,7 +38,7 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
 |---|---|---|
 | Latency | `GET /__down?bytes=0` | Request start to response start, minus the server time the edge reports in `Server-Timing`. Connection setup isn't counted. |
 | Download | `GET /__down?bytes=N` | 6 parallel workers for 8 s. Bytes are counted as they arrive and never buffered. |
-| Upload | `POST /__up` | 6 parallel workers for 8 s, counted from send progress. |
+| Upload | `POST /__up` | 6 parallel workers for 8 s, counted from send progress. Bodies start at 16 KB and grow with the link, because the system counts a large body as sent before a slow link has carried it. |
 | Loaded latency | `GET /__down?bytes=0` | Probed throughout each transfer phase. |
 | Metadata | `/meta`, `/cdn-cgi/trace`, `/locations` | Data center, ISP and map location. Fetched alongside the test, never blocking it. |
 

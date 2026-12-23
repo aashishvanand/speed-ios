@@ -491,6 +491,11 @@ public struct SpeedTestConfig: Sendable {
     /// spends its time transferring rather than starting requests; a
     /// transfer still running at the deadline is cancelled mid-stream.
     public var downloadBytesPerRequest: Int
+    /// Size of each worker's first upload body, and the smallest it will send;
+    /// later bodies follow the link's rate (`nextUploadRequestSize`). Small,
+    /// because URLSession reports a body as sent in steps of up to 2 MiB as
+    /// it buffers it: on a slow uplink a large body is counted at the start
+    /// of the phase and then reads as silence while it drains.
     public var uploadBytesPerRequest: Int
     /// Sequential probes in the unloaded (idle) latency batch.
     public var idleLatencyProbeCount: Int
@@ -503,7 +508,7 @@ public struct SpeedTestConfig: Sendable {
         downloadDuration: 8,
         uploadDuration: 8,
         downloadBytesPerRequest: 25_000_000,
-        uploadBytesPerRequest: 5_000_000,
+        uploadBytesPerRequest: 16_000,
         idleLatencyProbeCount: 10,
         sampleInterval: 0.2
     )

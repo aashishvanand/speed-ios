@@ -13,8 +13,16 @@ store "What's New" text stays "First release."
   reports sent bytes in bursts, so the percentile could read about double the
   real speed, or 0. Uploads saved in History by earlier builds keep their old
   number.
+- **Upload works on slow connections.** Uploads now start at 16 KB and grow
+  with the link, instead of starting at 5 MB. Below about 10 Mbps the large
+  bodies gave a wrong speed or none at all.
 - **A test that moves almost no data says so.** It now ends with "Not Enough
   Data" instead of a 0 Mbps result.
+
+### Mac
+
+- **A running test keeps the Mac awake** and isn't slowed by App Nap when the
+  window is hidden or minimized.
 
 ## 1.0 (4) — 2026-12-06
 
