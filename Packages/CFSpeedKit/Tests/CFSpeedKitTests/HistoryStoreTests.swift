@@ -59,10 +59,10 @@ struct HistoryStoreTests {
         HistoryStore.record(original, in: context)
         let csv = HistoryCSV.csv([original])
         let copy = original.copy()
-        HistoryStore.delete([original], in: context)
+        #expect(HistoryStore.delete([original], in: context))
         #expect(try count(ModelContext(container)) == 0)
 
-        HistoryStore.record(copy, in: context)
+        #expect(HistoryStore.restore([copy], in: context))
         let restored = try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>())
         #expect(restored.count == 1)
         #expect(HistoryCSV.csv(restored) == csv)
@@ -70,6 +70,58 @@ struct HistoryStoreTests {
         #expect(restored.first?.uploadLoadedLatencyMs == 30)
         #expect(restored.first?.city == "San Jose")
         #expect(restored.first?.bytesTransferred == 123)
+    }
+
+    @Test func undoSurvivesAHistoryThatFilledUpAgain() throws {
+        let container = HistoryStore.previewContainer()
+        let context = container.mainContext
+        let limit = HistoryStore.retentionLimit
+        let oldest = entry(0)
+        HistoryStore.record(oldest, in: context)
+        for i in 1..<limit { HistoryStore.record(entry(Double(i)), in: context) }
+        let copy = oldest.copy()
+        HistoryStore.delete([oldest], in: context)
+        // A test finishes before Undo is tapped.
+        HistoryStore.record(entry(Double(limit)), in: context)
+
+        #expect(HistoryStore.restore([copy], in: context))
+        let date = copy.date
+        let saved = try ModelContext(container).fetchCount(FetchDescriptor<TestHistoryEntry>(predicate: #Predicate { $0.date == date }))
+        #expect(saved == 1)
+        // The next result brings history back to its limit.
+        HistoryStore.record(entry(Double(limit + 1)), in: context)
+        #expect(try count(ModelContext(container)) == limit)
+    }
+
+    @Test func failedSavesKeepTheRowAndTheUndo() throws {
+        let url = try temporaryStoreURL()
+        defer {
+            HistoryHealth.shared.lastError = nil
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        }
+        do {
+            let container = try HistoryStore.open(at: url)
+            HistoryStore.record(entry(0), in: container.mainContext)
+        }
+        // A store that opens but refuses every save.
+        let container = try ModelContainer(
+            for: HistoryStore.schema,
+            configurations: ModelConfiguration(schema: HistoryStore.schema, url: url, allowsSave: false, cloudKitDatabase: .none)
+        )
+        let context = container.mainContext
+        let saved = try #require(try context.fetch(FetchDescriptor<TestHistoryEntry>()).first)
+        HistoryStore.record(entry(1), in: context) // can't be written, stays pending
+
+        // Rows as the list shows them, unsaved ones included.
+        func dates() throws -> [Date] { try context.fetch(FetchDescriptor<TestHistoryEntry>()).map(\.date).sorted() }
+        #expect(try dates() == [entry(0).date, entry(1).date])
+
+        #expect(!HistoryStore.delete([saved], in: context))
+        #expect(try dates() == [entry(0).date, entry(1).date])
+
+        #expect(!HistoryStore.restore([entry(2)], in: context))
+        #expect(try dates() == [entry(0).date, entry(1).date])
+        #expect(HistoryHealth.shared.lastError != nil)
     }
 
     private func temporaryStoreURL() throws -> URL {

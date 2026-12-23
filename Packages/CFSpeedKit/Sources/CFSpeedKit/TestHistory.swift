@@ -361,10 +361,34 @@ public enum HistoryStore {
         save(context)
     }
 
+    /// Deletes `entries` and reports whether that was saved. If it wasn't, the
+    /// entries stay, rather than vanishing now and returning on relaunch.
     @MainActor
-    public static func delete(_ entries: [TestHistoryEntry], in context: ModelContext) {
+    @discardableResult
+    public static func delete(_ entries: [TestHistoryEntry], in context: ModelContext) -> Bool {
         for entry in entries { context.delete(entry) }
-        save(context)
+        if save(context) { return true }
+        // Rolling back also drops results an earlier save couldn't write;
+        // keep those for the next save that works.
+        let unsaved = context.insertedModelsArray.compactMap { ($0 as? TestHistoryEntry)?.copy() }
+        context.rollback()
+        for entry in unsaved { context.insert(entry) }
+        return false
+    }
+
+    /// Puts back copies of deleted entries and reports whether that was
+    /// saved. If it wasn't, nothing is added and the caller can try again.
+    ///
+    /// Doesn't prune: if a test finished since the delete, history is full
+    /// again, and an old row would be removed the moment it was put back. The
+    /// next `record` trims the extra.
+    @MainActor
+    public static func restore(_ entries: [TestHistoryEntry], in context: ModelContext) -> Bool {
+        let restored = entries.map { $0.copy() }
+        for entry in restored { context.insert(entry) }
+        if save(context) { return true }
+        for entry in restored { context.delete(entry) }
+        return false
     }
 
     @MainActor
@@ -380,13 +404,16 @@ public enum HistoryStore {
     }
 
     @MainActor
-    static func save(_ context: ModelContext) {
+    @discardableResult
+    static func save(_ context: ModelContext) -> Bool {
         do {
             try context.save()
             HistoryHealth.shared.lastError = nil
+            return true
         } catch {
             logger.error("Saving history failed: \(error.localizedDescription, privacy: .public)")
             HistoryHealth.shared.lastError = error.localizedDescription
+            return false
         }
     }
 }

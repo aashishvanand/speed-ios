@@ -12,6 +12,7 @@ struct HistoryView: View {
     @State private var exportURL: URL?
     /// Copies of the rows just deleted, while the undo banner is up.
     @State private var undoableEntries: [TestHistoryEntry] = []
+    @State private var failedUndos = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControlEnabled
@@ -85,7 +86,7 @@ struct HistoryView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { undoBanner }
-            .task(id: undoableEntries.count) { await expireUndo() }
+            .task(id: UndoExpiry(pending: undoableEntries.count, failedUndos: failedUndos, waits: undoWaitsForUser)) { await expireUndo() }
             #if !os(tvOS)
             .navigationTitle("History")
             #endif
@@ -290,26 +291,41 @@ struct HistoryView: View {
 
     private func delete(_ entry: TestHistoryEntry) {
         let copy = entry.copy()
-        withAnimation {
-            HistoryStore.delete([entry], in: modelContext)
+        let deleted = withAnimation {
+            guard HistoryStore.delete([entry], in: modelContext) else { return false }
             undoableEntries.append(copy)
+            return true
         }
+        // The health banner says why a delete didn't save.
+        guard deleted else { return }
         AccessibilityNotification.Announcement(String(localized: "Result deleted. Undo is available.")).post()
     }
 
     private func undoDelete() {
-        let restored = undoableEntries
         withAnimation {
-            undoableEntries = []
-            for entry in restored { HistoryStore.record(entry, in: modelContext) }
+            // If it can't be saved, the banner stays up for another try.
+            if HistoryStore.restore(undoableEntries, in: modelContext) {
+                undoableEntries = []
+            } else {
+                failedUndos += 1
+            }
         }
     }
 
-    /// Takes the banner down after a few seconds; each delete restarts the
-    /// wait. It stays up for VoiceOver and Switch Control, where reaching the
-    /// button can take longer than any timeout.
+    /// Restarts the wait on each delete or failed undo, and when `undoWaitsForUser` changes.
+    private struct UndoExpiry: Equatable {
+        var pending: Int
+        var failedUndos: Int
+        var waits: Bool
+    }
+
+    /// With VoiceOver or Switch Control, reaching the button can take longer
+    /// than any timeout.
+    private var undoWaitsForUser: Bool { voiceOverEnabled || switchControlEnabled }
+
+    /// Takes the banner down after a few seconds.
     private func expireUndo() async {
-        guard !undoableEntries.isEmpty, !voiceOverEnabled, !switchControlEnabled else { return }
+        guard !undoableEntries.isEmpty, !undoWaitsForUser else { return }
         do { try await Task.sleep(for: .seconds(6)) } catch { return }
         withAnimation { undoableEntries = [] }
     }
