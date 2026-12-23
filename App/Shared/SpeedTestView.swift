@@ -14,6 +14,10 @@ struct SpeedTestView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showHistory = false
+    #if os(macOS)
+    /// Held while a test runs; see `onChange(of: runner.isRunning)`.
+    @State private var runActivity: (any NSObjectProtocol)?
+    #endif
     #if !os(tvOS)
     @State private var shareCardData: ShareCardData?
     #endif
@@ -222,6 +226,15 @@ struct SpeedTestView: View {
             // the app, which cancels the run. Stay awake only while it runs:
             // finish, cancel and background all end it.
             UIApplication.shared.isIdleTimerDisabled = running
+        }
+        #elseif os(macOS)
+        .onChange(of: runner.isRunning) { _, running in
+            // A hidden or minimized run carries on here, but App Nap would
+            // slow its timers and idle sleep would cut it off.
+            if let runActivity { ProcessInfo.processInfo.endActivity(runActivity) }
+            runActivity = running
+                ? ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Running a speed test")
+                : nil
         }
         #endif
         .onChange(of: connectivity.isOnline) { _, isOnline in

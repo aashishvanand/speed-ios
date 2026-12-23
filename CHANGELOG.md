@@ -19,6 +19,11 @@ store "What's New" text stays "First release."
 - **A test that moves almost no data says so.** It now ends with "Not Enough
   Data" instead of a 0 Mbps result.
 
+### Mac
+
+- **A running test keeps the Mac awake** and isn't slowed by App Nap when the
+  window is hidden or minimized.
+
 ## 1.0 (4) — 2026-12-06
 
 ### Apple TV
