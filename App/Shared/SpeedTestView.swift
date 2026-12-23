@@ -280,19 +280,19 @@ struct SpeedTestView: View {
             }
 
             if let result = runner.result {
-                HStack(alignment: .top, spacing: 36) {
-                    VStack(spacing: 28) {
-                        numbersAndAction
+                HStack(alignment: .top, spacing: 28) {
+                    VStack(spacing: 28) { numbersAndAction }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 452)
+                    VStack(spacing: 20) { networkSections(result) }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 606)
+                    VStack(spacing: 20) {
+                        latencySection(result)
                         planSection(result)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 520)
-                    VStack(spacing: 20) { networkSections(result) }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 584)
-                    VStack(spacing: 20) { latencySection(result) }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 584)
+                    .frame(maxWidth: 606)
                 }
             } else {
                 VStack(spacing: 28) { numbersAndAction }
@@ -350,7 +350,7 @@ struct SpeedTestView: View {
             qualitySection(quality, summary: ConnectionSummary(result: result))
         }
         #if !os(tvOS)
-        // On tvOS this column is full, so the plan sits under the numbers.
+        // On tvOS this column is full, so the plan sits under latency.
         planSection(result)
         #endif
         serverSection(result.meta)
