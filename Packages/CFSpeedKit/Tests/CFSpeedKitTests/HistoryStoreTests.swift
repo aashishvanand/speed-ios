@@ -143,7 +143,7 @@ struct HistoryStoreTests {
         let entry = TestHistoryEntry(result: result, connectionType: .wifi)
         #expect(entry.date == result.date)
         #expect(entry.downloadMbps == 100)
-        #expect(entry.uploadMbps == 50)
+        #expect(entry.uploadMbps == 40)
         #expect(entry.pingMs == 11)
         #expect(entry.downloadLoadedLatencyMs == 22)
         #expect(entry.uploadLoadedLatencyMs == 32)

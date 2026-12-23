@@ -384,7 +384,7 @@ struct SpeedTestView: View {
         case .upload: text = "Testing upload speed"
         case .finished:
             guard let result = runner.result else { return }
-            var summary = String(localized: "Test complete. Download \(SpeedFormat.text(result.download.p90Mbps)), upload \(SpeedFormat.text(result.upload.p90Mbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds")
+            var summary = String(localized: "Test complete. Download \(SpeedFormat.text(result.downloadMbps)), upload \(SpeedFormat.text(result.uploadMbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds")
             if let dlLoaded = result.downloadLoadedLatency?.medianMs {
                 summary += String(localized: ", download loaded latency \(SpeedFormat.number(dlLoaded, fractionDigits: 0)) milliseconds")
             }
@@ -590,8 +590,8 @@ struct SpeedTestView: View {
 
     @ViewBuilder
     private func planSection(_ result: TestResult) -> some View {
-        let downloadText = SpeedFormat.planComparisonText(measuredMbps: result.download.p90Mbps, planMbps: planDownloadMbps)
-        let uploadText = SpeedFormat.planComparisonText(measuredMbps: result.upload.p90Mbps, planMbps: planUploadMbps)
+        let downloadText = SpeedFormat.planComparisonText(measuredMbps: result.downloadMbps, planMbps: planDownloadMbps)
+        let uploadText = SpeedFormat.planComparisonText(measuredMbps: result.uploadMbps, planMbps: planUploadMbps)
         if downloadText != nil || uploadText != nil {
             card(title: String(localized: "Your Plan")) {
                 VStack(spacing: 10) {
@@ -1101,7 +1101,7 @@ private struct HeroCard: View {
         case .upload:
             return runner.uploadSamples.isEmpty ? "—" : SpeedFormat.value(runner.uploadMbps)
         case .finished:
-            return SpeedFormat.value(runner.result?.download.p90Mbps ?? 0)
+            return SpeedFormat.value(runner.result?.downloadMbps ?? 0)
         default:
             return "—"
         }
@@ -1112,7 +1112,7 @@ private struct HeroCard: View {
         case .connecting, .latency: return "ms"
         case .download: return SpeedFormat.unit(runner.downloadMbps)
         case .upload: return SpeedFormat.unit(runner.uploadMbps)
-        case .finished: return SpeedFormat.unit(runner.result?.download.p90Mbps ?? 0)
+        case .finished: return SpeedFormat.unit(runner.result?.downloadMbps ?? 0)
         default: return ""
         }
     }
@@ -1142,7 +1142,7 @@ private struct SecondaryStatsRow: View {
 
     private var chipUploadText: String {
         if let result = runner.result {
-            return SpeedFormat.text(result.upload.p90Mbps)
+            return SpeedFormat.text(result.uploadMbps)
         }
         if runner.phase == .upload, !runner.uploadSamples.isEmpty {
             return SpeedFormat.text(runner.uploadMbps)

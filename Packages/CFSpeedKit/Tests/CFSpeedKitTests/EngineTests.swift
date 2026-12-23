@@ -100,6 +100,33 @@ struct EnginePrimitiveTests {
         #expect(summary.p25Mbps == 100)
         #expect(summary.meanMbps == 100)
     }
+
+    /// A 20 Mbps uplink whose send progress arrives in one burst every
+    /// second: one 200 ms tick in five reads 100 Mbps and the rest read 0.
+    @Test("Bursty upload progress reports the link's rate, not the bursts")
+    func burstyUploadHeadline() throws {
+        let samples = (0..<40).map { i -> ThroughputSample in
+            let start = Double(i) * 0.2
+            let mbps: Double = i % 5 == 4 ? 100 : 0
+            return ThroughputSample(start: start, end: start + 0.2, mbps: mbps)
+        }
+        let summary = summarize(totalBytes: 20_000_000, samples: samples, duration: 8)
+        let latency = try #require(LatencySummary(samples: [10, 11]))
+        let result = TestResult(meta: NetworkMeta(), idleLatency: latency, download: summary, downloadLoadedLatency: nil, upload: summary, uploadLoadedLatency: nil)
+        #expect(summary.p90Mbps == 100)
+        // One burst more or less in the 32-sample window moves it by 3.1.
+        #expect(abs(result.uploadMbps - 20) < 3.2)
+        #expect(result.downloadMbps == summary.p90Mbps)
+    }
+
+    @Test("The average weights a late, longer sample by its length")
+    func meanIsTimeWeighted() {
+        let samples = [
+            ThroughputSample(start: 2, end: 3, mbps: 100),
+            ThroughputSample(start: 3, end: 6, mbps: 20),
+        ]
+        #expect(summarize(totalBytes: 1, samples: samples, duration: 6).meanMbps == 40)
+    }
 }
 
 @Suite("History storage codes")

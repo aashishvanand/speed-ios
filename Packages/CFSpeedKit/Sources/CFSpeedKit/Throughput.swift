@@ -24,7 +24,10 @@ struct PhaseOutcome: Sendable {
         if acceptedRequests == 0, let status = lastRejectedStatus {
             return .rejected(statusCode: status)
         }
-        guard summary.bytes == 0 else { return nil }
+        guard summary.bytes == 0 else {
+            // Bytes in the ramp-up but none after it would read as 0 Mbps.
+            return summary.meanMbps > 0 ? nil : .tooLittleData
+        }
         if let status = lastRejectedStatus { return .rejected(statusCode: status) }
         return .interrupted
     }
@@ -351,8 +354,8 @@ func summarize(totalBytes: UInt64, samples allSamples: [ThroughputSample], durat
     // A millisecond of slack so a tick that lands a hair before the boundary
     // isn't thrown out as ramp-up.
     let rampEnd = rampUpSeconds(forDuration: duration) - 0.001
-    let steady = allSamples.filter { $0.start >= rampEnd }.map(\.mbps)
-    let values = steady.isEmpty ? [fallbackMbps] : steady
+    let steady = allSamples.filter { $0.start >= rampEnd }
+    let values = steady.isEmpty ? [fallbackMbps] : steady.map(\.mbps)
 
     let sorted = values.sorted()
     func percentile(_ p: Double) -> Double {
@@ -360,7 +363,12 @@ func summarize(totalBytes: UInt64, samples allSamples: [ThroughputSample], durat
         let idx = min(sorted.count - 1, max(0, Int(Double(sorted.count - 1) * p)))
         return sorted[idx]
     }
-    let mean = sorted.reduce(0, +) / Double(sorted.count)
+    // Weighted by each sample's length, so it equals steady bits ÷ steady
+    // time even when a late wakeup made one sample longer than the rest.
+    let steadySeconds = steady.reduce(0) { $0 + ($1.end - $1.start) }
+    let mean = steadySeconds > 0
+        ? steady.reduce(0) { $0 + $1.mbps * ($1.end - $1.start) } / steadySeconds
+        : fallbackMbps
 
     return ThroughputSummary(
         bytes: totalBytes,

@@ -184,8 +184,8 @@ extension HistorySchemaV3.TestHistoryEntry {
     public convenience init(result: TestResult, connectionType: ConnectionType) {
         self.init(
             date: result.date,
-            downloadMbps: result.download.p90Mbps,
-            uploadMbps: result.upload.p90Mbps,
+            downloadMbps: result.downloadMbps,
+            uploadMbps: result.uploadMbps,
             pingMs: result.idleLatency.medianMs,
             jitterMs: result.idleLatency.jitterMs,
             ispName: result.meta.ispName,

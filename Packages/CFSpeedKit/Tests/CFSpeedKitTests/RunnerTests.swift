@@ -149,7 +149,8 @@ struct PhaseVerdictTests {
     private func outcome(bytes: UInt64, accepted: Int, rejected: Int? = nil) -> PhaseOutcome {
         var summary = ThroughputSummary.zero
         summary.bytes = bytes
-        summary.p90Mbps = bytes > 0 ? 0.01 : 0
+        summary.meanMbps = bytes > 0 ? 0.01 : 0
+        summary.p90Mbps = summary.meanMbps
         return PhaseOutcome(summary: summary, lastRejectedStatus: rejected, acceptedRequests: accepted)
     }
 
@@ -165,6 +166,18 @@ struct PhaseVerdictTests {
     @Test("Some refusals among accepted requests still measure")
     func mixedRefusals() {
         #expect(outcome(bytes: 48_000, accepted: 3, rejected: 429).measurementFailure == nil)
+    }
+
+    @Test("Bytes only during ramp-up fail rather than report 0 Mbps")
+    func nothingAfterRampUp() {
+        let samples = (0..<40).map { i -> ThroughputSample in
+            let start = Double(i) * 0.2
+            let mbps: Double = i == 0 ? 80 : 0
+            return ThroughputSample(start: start, end: start + 0.2, mbps: mbps)
+        }
+        let summary = summarize(totalBytes: 2_000_000, samples: samples, duration: 8)
+        let o = PhaseOutcome(summary: summary, lastRejectedStatus: nil, acceptedRequests: 0)
+        #expect(o.measurementFailure == .tooLittleData)
     }
 
     @Test("Nothing moved and nothing refused fails as Connection Lost")
@@ -352,7 +365,7 @@ struct SamplingTests {
         }
         let summary = summarize(totalBytes: 1, samples: samples, duration: 3)
         #expect(summary.p25Mbps == 100)
-        #expect(summary.meanMbps == 100)
+        #expect(abs(summary.meanMbps - 100) < 0.001)
     }
 
     @Test("Ramp-up follows timestamps, not sample counts")
@@ -366,7 +379,7 @@ struct SamplingTests {
             ThroughputSample(start: 1.6, end: 1.8, mbps: 100),
         ]
         let summary = summarize(totalBytes: 1, samples: samples, duration: 3)
-        #expect(summary.meanMbps == 100)
+        #expect(abs(summary.meanMbps - 100) < 0.001)
     }
 }
 

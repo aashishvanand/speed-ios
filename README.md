@@ -42,11 +42,12 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
 | Loaded latency | `GET /__down?bytes=0` | Probed throughout each transfer phase. |
 | Metadata | `/meta`, `/cdn-cgi/trace`, `/locations` | Data center, ISP and map location. Fetched alongside the test, never blocking it. |
 
-- **Headline number.** Throughput is sampled every 200 ms. The first 20% of each
-  phase (at least 1 s) is dropped as TCP ramp-up, and the 90th percentile of the
-  remaining samples is reported. speed.cloudflare.com also reports a 90th
-  percentile, but over per-request measurements rather than time slices, so
-  the two can differ.
+- **Headline numbers.** Throughput is sampled every 200 ms, and the first 20% of
+  each phase (at least 1 s) is dropped as TCP ramp-up. Download is the 90th
+  percentile of the remaining samples. Upload is their average, because the
+  system reports sent bytes in bursts and a percentile would pick out the bursts
+  or the gaps. speed.cloudflare.com reports a 90th percentile over per-request
+  measurements for both, so results can differ.
 - **Jitter.** The mean absolute difference between consecutive idle-latency
   samples.
 - **Quality grades.** A direct port of the AIM scoring tables in

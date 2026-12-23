@@ -96,12 +96,13 @@ public struct LatencySummary: Sendable, Equatable {
 
 /// Result of one throughput phase. The percentile figures cover only the
 /// steady-state samples, after ramp-up is discarded (see `summarize`).
-/// The app reports `p90Mbps` as the headline number, as speed.cloudflare.com
-/// does.
+/// Which figure is the headline differs by direction: see
+/// `TestResult.downloadMbps` and `TestResult.uploadMbps`.
 public struct ThroughputSummary: Sendable, Equatable {
     /// Every byte moved during the phase, ramp-up included.
     public var bytes: UInt64
     public var durationSeconds: Double
+    /// Steady-state bits over steady-state time.
     public var meanMbps: Double
     public var medianMbps: Double
     public var p25Mbps: Double
@@ -154,6 +155,10 @@ public enum TestFailure: Sendable, Equatable {
     case unreachable
     /// The connection worked and then died partway through a measurement.
     case interrupted
+    /// Data moved at first, but none after ramp-up, so there's no speed to
+    /// report. Seen on very slow uplinks, where the system's send buffers
+    /// take the opening burst and then drain for the rest of the phase.
+    case tooLittleData
     /// The edge answered, but with an HTTP error — typically 429 (rate
     /// limited) or 403 (blocked by a network filter).
     case rejected(statusCode: Int)
@@ -193,7 +198,7 @@ public enum TestFailure: Sendable, Equatable {
     var isTerminal: Bool {
         switch self {
         case .offline, .dataNotAllowed: return true
-        case .unreachable, .interrupted, .rejected, .unknown: return false
+        case .unreachable, .interrupted, .tooLittleData, .rejected, .unknown: return false
         }
     }
 
@@ -204,7 +209,7 @@ public enum TestFailure: Sendable, Equatable {
     public var allowsAutomaticRetry: Bool {
         switch self {
         case .offline, .interrupted: return true
-        case .dataNotAllowed, .unreachable, .rejected, .unknown: return false
+        case .dataNotAllowed, .unreachable, .tooLittleData, .rejected, .unknown: return false
         }
     }
 
@@ -214,6 +219,7 @@ public enum TestFailure: Sendable, Equatable {
         case .dataNotAllowed: return "Data Not Allowed"
         case .unreachable: return "Can't Reach Cloudflare"
         case .interrupted: return "Connection Lost"
+        case .tooLittleData: return "Not Enough Data"
         case .rejected: return "Test Refused"
         case .unknown: return "Test Failed"
         }
@@ -237,6 +243,8 @@ public enum TestFailure: Sendable, Equatable {
             return "You're connected, but speed.cloudflare.com didn't respond. You may be behind a captive portal or on a network that blocks it."
         case .interrupted:
             return "The connection dropped partway through, so there isn't enough data for an accurate result."
+        case .tooLittleData:
+            return "Too little data got through to measure a speed. The connection may be very slow or busy. Try again."
         case .rejected(let statusCode) where statusCode == 429:
             return "speed.cloudflare.com is limiting requests from your network (HTTP 429). Wait a few minutes and try again."
         case .rejected(let statusCode):
@@ -252,6 +260,7 @@ public enum TestFailure: Sendable, Equatable {
         case .dataNotAllowed: return "exclamationmark.shield"
         case .unreachable: return "exclamationmark.triangle"
         case .interrupted: return "bolt.horizontal.circle"
+        case .tooLittleData: return "tortoise"
         case .rejected: return "hand.raised"
         case .unknown: return "xmark.circle"
         }
@@ -404,6 +413,15 @@ public struct TestResult: Sendable, Equatable {
     /// `nil` when a metric the scoring tables need wasn't measured. The UI
     /// hides the quality card rather than showing a grade we can't justify.
     public var quality: NetworkQuality?
+
+    /// Headline download speed: the 90th percentile of the steady samples.
+    public var downloadMbps: Double { download.p90Mbps }
+
+    /// Headline upload speed: the steady-state average, not a percentile.
+    /// Upload bytes are counted when the system accepts them for sending,
+    /// which happens in bursts: many 200 ms samples read 0 and a few read
+    /// far above the link's rate, so a percentile reports one or the other.
+    public var uploadMbps: Double { upload.meanMbps }
 
     /// Every byte the download and upload phases moved, ramp-up included.
     public var bytesTransferred: UInt64 { download.bytes &+ upload.bytes }
