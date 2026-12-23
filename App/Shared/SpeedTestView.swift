@@ -14,6 +14,9 @@ struct SpeedTestView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showHistory = false
+    #if !os(tvOS)
+    @State private var shareCardData: ShareCardData?
+    #endif
     /// Whether a test starts by itself: on launch, on return from the
     /// background, and when the network comes back after a dropped run. A
     /// full test can move a gigabyte or more each way on a fast link, so
@@ -117,6 +120,16 @@ struct SpeedTestView: View {
             // tvOS squeezes nav-bar labels to "Hi…ry" and "O…ns", so there
             // the buttons sit in the page itself (see `tvLayout`).
             .toolbar {
+                if let result = runner.result {
+                    ToolbarItem(placement: historyButtonPlacement) {
+                        Button {
+                            shareCardData = ShareCardData(result: result)
+                        } label: {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Share result as image")
+                    }
+                }
                 ToolbarItem(placement: historyButtonPlacement) { historyButton }
                 ToolbarItem(placement: historyButtonPlacement) { optionsMenu }
             }
@@ -160,6 +173,11 @@ struct SpeedTestView: View {
                 .frame(minHeight: 420)
                 #endif
             }
+            #if !os(tvOS)
+            .sheet(item: $shareCardData) { data in
+                ShareResultSheet(data: data)
+            }
+            #endif
             .sheet(isPresented: $showPlanSettings) {
                 PlanSpeedSettingsView(
                     downloadMbps: $planDownloadMbps,
