@@ -338,6 +338,57 @@ public struct NetworkQuality: Sendable, Equatable {
     }
 }
 
+/// Letter grade describing how much latency rises under load (bufferbloat).
+///
+/// Thresholds follow Waveform's published bufferbloat grading scheme
+/// (https://www.waveform.com/tools/bufferbloat), a modified DSLReports rubric:
+/// - A+: less than 5 ms increase
+/// - A:  less than 30 ms increase
+/// - B:  less than 60 ms increase
+/// - C:  less than 200 ms increase
+/// - D:  less than 400 ms increase
+/// - F:  400 ms or more increase
+///
+/// Waveform notes that anything worse than a B may affect video calls, gaming,
+/// and other real-time applications.
+public enum BufferbloatGrade: String, Sendable, Equatable, CaseIterable {
+    case aPlus = "A+"
+    case a = "A"
+    case b = "B"
+    case c = "C"
+    case d = "D"
+    case f = "F"
+
+    /// Assigns a grade from the loaded-latency increase in milliseconds.
+    /// Negative values clamp to 0 (`A+`); non-finite values return `nil`.
+    public init?(latencyIncreaseMs: Double) {
+        guard latencyIncreaseMs.isFinite else { return nil }
+        let increase = max(0, latencyIncreaseMs)
+        if increase < 5 {
+            self = .aPlus
+        } else if increase < 30 {
+            self = .a
+        } else if increase < 60 {
+            self = .b
+        } else if increase < 200 {
+            self = .c
+        } else if increase < 400 {
+            self = .d
+        } else {
+            self = .f
+        }
+    }
+
+    /// True when the grade is worse than B (C, D, or F), where Waveform notes
+    /// real-time traffic such as video calls and gaming can be affected.
+    public var needsRouterTip: Bool {
+        switch self {
+        case .aPlus, .a, .b: return false
+        case .c, .d, .f: return true
+        }
+    }
+}
+
 /// Everything a completed run measured.
 public struct TestResult: Sendable, Equatable {
     /// When the run finished.
@@ -357,6 +408,33 @@ public struct TestResult: Sendable, Equatable {
     /// Every byte the download and upload phases moved, ramp-up included.
     public var bytesTransferred: UInt64 { download.bytes &+ upload.bytes }
 
+    /// Larger of download and upload loaded median minus idle median, clamped
+    /// at 0, or `nil` when no loaded-latency probe returned.
+    public var loadedLatencyIncreaseMs: Double? {
+        Self.loadedLatencyIncreaseMs(
+            idleMedianMs: idleLatency.medianMs,
+            downloadLoadedMedianMs: downloadLoadedLatency?.medianMs,
+            uploadLoadedMedianMs: uploadLoadedLatency?.medianMs
+        )
+    }
+
+    /// Letter grade for latency rise under load, or `nil` when loaded latency
+    /// wasn't measured.
+    public var bufferbloatGrade: BufferbloatGrade? {
+        loadedLatencyIncreaseMs.flatMap(BufferbloatGrade.init(latencyIncreaseMs:))
+    }
+
+    public static func loadedLatencyIncreaseMs(
+        idleMedianMs: Double,
+        downloadLoadedMedianMs: Double?,
+        uploadLoadedMedianMs: Double?
+    ) -> Double? {
+        let loadedMedians = [downloadLoadedMedianMs, uploadLoadedMedianMs].compactMap { $0 }
+        // `max` can turn a NaN into 0, which would grade a broken measurement A+.
+        guard idleMedianMs.isFinite, loadedMedians.allSatisfy(\.isFinite) else { return nil }
+        return loadedMedians.max().map { max(0, $0 - idleMedianMs) }
+    }
+
     public init(date: Date = .now, meta: NetworkMeta, idleLatency: LatencySummary, download: ThroughputSummary, downloadLoadedLatency: LatencySummary?, upload: ThroughputSummary, uploadLoadedLatency: LatencySummary?) {
         self.date = date
         self.meta = meta
@@ -366,8 +444,11 @@ public struct TestResult: Sendable, Equatable {
         self.upload = upload
         self.uploadLoadedLatency = uploadLoadedLatency
 
-        let loadedMedians = [downloadLoadedLatency?.medianMs, uploadLoadedLatency?.medianMs].compactMap { $0 }
-        let loadedLatencyIncrease = loadedMedians.max().map { max(0, $0 - idleLatency.medianMs) }
+        let loadedLatencyIncrease = Self.loadedLatencyIncreaseMs(
+            idleMedianMs: idleLatency.medianMs,
+            downloadLoadedMedianMs: downloadLoadedLatency?.medianMs,
+            uploadLoadedMedianMs: uploadLoadedLatency?.medianMs
+        )
         self.quality = NetworkQuality(
             download: download.p90Mbps,
             latencyMs: idleLatency.medianMs,

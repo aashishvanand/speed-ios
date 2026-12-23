@@ -14,6 +14,9 @@ struct SpeedTestView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showHistory = false
+    #if !os(tvOS)
+    @State private var shareCardData: ShareCardData?
+    #endif
     /// Whether a test starts by itself: on launch, on return from the
     /// background, and when the network comes back after a dropped run. A
     /// full test can move a gigabyte or more each way on a fast link, so
@@ -26,6 +29,11 @@ struct SpeedTestView: View {
     /// same caution for the deliberate tap, and anyone on a plan where the
     /// data doesn't matter can turn it off.
     @AppStorage("warnsBeforeMeteredTest") private var warnsBeforeMeteredTest = true
+    /// Optional ISP plan speeds in Mbps, stored on the device only. Zero means
+    /// unset, leaving the result screen unchanged.
+    @AppStorage("planDownloadMbps") private var planDownloadMbps: Double = 0
+    @AppStorage("planUploadMbps") private var planUploadMbps: Double = 0
+    @State private var showPlanSettings = false
     /// A manual tap parked on the metered-link confirmation.
     @State private var confirmingMeteredStart = false
     /// Set once the person has read the privacy notice, which comes before
@@ -112,6 +120,16 @@ struct SpeedTestView: View {
             // tvOS squeezes nav-bar labels to "Hi…ry" and "O…ns", so there
             // the buttons sit in the page itself (see `tvLayout`).
             .toolbar {
+                if let result = runner.result {
+                    ToolbarItem(placement: historyButtonPlacement) {
+                        Button {
+                            shareCardData = ShareCardData(result: result)
+                        } label: {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Share result as image")
+                    }
+                }
                 ToolbarItem(placement: historyButtonPlacement) { historyButton }
                 ToolbarItem(placement: historyButtonPlacement) { optionsMenu }
             }
@@ -153,6 +171,20 @@ struct SpeedTestView: View {
                 #if os(macOS)
                 .frame(width: 480)
                 .frame(minHeight: 420)
+                #endif
+            }
+            #if !os(tvOS)
+            .sheet(item: $shareCardData) { data in
+                ShareResultSheet(data: data)
+            }
+            #endif
+            .sheet(isPresented: $showPlanSettings) {
+                PlanSpeedSettingsView(
+                    downloadMbps: $planDownloadMbps,
+                    uploadMbps: $planUploadMbps
+                )
+                #if os(macOS)
+                .frame(width: 400)
                 #endif
             }
         }
@@ -252,8 +284,8 @@ struct SpeedTestView: View {
 
     #if os(tvOS)
     /// The header with History and Options beside it, then — once there are
-    /// results — the numbers and the cards side by side, so a whole result
-    /// fits on one TV screen without scrolling.
+    /// results — the numbers, the network cards and the latency card in three
+    /// columns, so a whole result fits on one TV screen without scrolling.
     private var tvLayout: some View {
         VStack(spacing: 28) {
             ZStack(alignment: .trailing) {
@@ -266,20 +298,26 @@ struct SpeedTestView: View {
             }
 
             if let result = runner.result {
-                HStack(alignment: .top, spacing: 48) {
-                    VStack(spacing: 28) { numbersAndAction }
+                HStack(alignment: .top, spacing: 36) {
+                    VStack(spacing: 28) {
+                        numbersAndAction
+                        planSection(result)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 520)
+                    VStack(spacing: 20) { networkSections(result) }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 680)
-                    VStack(spacing: 20) { resultSections(result) }
+                        .frame(maxWidth: 584)
+                    VStack(spacing: 20) { latencySection(result) }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 680)
+                        .frame(maxWidth: 584)
                 }
             } else {
                 VStack(spacing: 28) { numbersAndAction }
                     .frame(maxWidth: 640)
             }
         }
-        .frame(maxWidth: 1500)
+        .frame(maxWidth: 1760)
         .focusScope(focusNamespace)
     }
     #endif
@@ -317,13 +355,23 @@ struct SpeedTestView: View {
     /// The detail cards shown once a run has finished.
     @ViewBuilder
     private func resultSections(_ result: TestResult) -> some View {
+        networkSections(result)
+        latencySection(result)
+    }
+
+    /// Everything but latency, which has its own column on tvOS.
+    @ViewBuilder
+    private func networkSections(_ result: TestResult) -> some View {
         // No quality card when a metric the scoring needs went unmeasured:
         // better a missing card than a grade we can't stand behind.
         if let quality = result.quality {
-            qualitySection(quality)
+            qualitySection(quality, summary: ConnectionSummary(result: result))
         }
+        #if !os(tvOS)
+        // On tvOS this column is full, so the plan sits under the numbers.
+        planSection(result)
+        #endif
         serverSection(result.meta)
-        latencySection(result)
     }
 
     /// Tells VoiceOver what the run is doing at each step — but not the 5 Hz
@@ -336,7 +384,14 @@ struct SpeedTestView: View {
         case .upload: text = "Testing upload speed"
         case .finished:
             guard let result = runner.result else { return }
-            text = "Test complete. Download \(SpeedFormat.text(result.download.p90Mbps)), upload \(SpeedFormat.text(result.upload.p90Mbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds."
+            var summary = String(localized: "Test complete. Download \(SpeedFormat.text(result.download.p90Mbps)), upload \(SpeedFormat.text(result.upload.p90Mbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds")
+            if let dlLoaded = result.downloadLoadedLatency?.medianMs {
+                summary += String(localized: ", download loaded latency \(SpeedFormat.number(dlLoaded, fractionDigits: 0)) milliseconds")
+            }
+            if let ulLoaded = result.uploadLoadedLatency?.medianMs {
+                summary += String(localized: ", upload loaded latency \(SpeedFormat.number(ulLoaded, fractionDigits: 0)) milliseconds")
+            }
+            text = summary + "."
         case .failed(let failure):
             text = "Test failed. \(failure.title)."
         case .idle:
@@ -350,14 +405,7 @@ struct SpeedTestView: View {
     }
 
     private func saveHistoryEntry(for result: TestResult) {
-        let entry = TestHistoryEntry(
-            downloadMbps: result.download.p90Mbps,
-            uploadMbps: result.upload.p90Mbps,
-            pingMs: result.idleLatency.medianMs,
-            jitterMs: result.idleLatency.jitterMs,
-            ispName: result.meta.ispName,
-            connectionType: connectivity.connectionType
-        )
+        let entry = TestHistoryEntry(result: result, connectionType: connectivity.connectionType)
         HistoryStore.record(entry, in: modelContext)
     }
 
@@ -389,6 +437,7 @@ struct SpeedTestView: View {
         Menu {
             Toggle("Start Tests Automatically", isOn: $startsAutomatically)
             Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
+            Button("Plan Speed…") { showPlanSettings = true }
             Section("Not affiliated with Cloudflare") {
                 Button("Privacy and Speed Test") { privacyNotice = .review }
                 #if !os(tvOS)
@@ -472,7 +521,7 @@ struct SpeedTestView: View {
 
     // MARK: - Network quality
 
-    private func qualitySection(_ quality: NetworkQuality) -> some View {
+    private func qualitySection(_ quality: NetworkQuality, summary: ConnectionSummary?) -> some View {
         card(title: "Network Quality") {
             VStack(spacing: 10) {
                 qualityRow(label: "Video Streaming", grade: quality.videoStreaming)
@@ -480,7 +529,49 @@ struct SpeedTestView: View {
                 qualityRow(label: "Online Gaming", grade: quality.onlineGaming)
                 Divider()
                 qualityRow(label: "Video Chatting", grade: quality.videoChatting)
+                if let summary {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        streamingSummaryText(summary.streaming)
+                        videoCallSummaryText(summary.videoCalls)
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                }
             }
+        }
+    }
+
+    private func streamingSummaryText(_ capability: ConnectionSummary.StreamingCapability) -> Text {
+        switch capability {
+        case .ultraHD4K(let streams) where streams >= 4:
+            return Text("Enough for 4K streaming on 4 or more screens.")
+        case .ultraHD4K(let streams) where streams == 1:
+            return Text("Enough for 4K streaming on 1 screen.")
+        case .ultraHD4K(let streams):
+            return Text("Enough for 4K streaming on \(streams) screens.")
+        case .fullHD1080p:
+            return Text("Enough for 1080p HD streaming.")
+        case .hd720p:
+            return Text("Enough for 720p HD streaming.")
+        case .belowHD:
+            return Text("Below the speed needed for HD streaming.")
+        }
+    }
+
+    private func videoCallSummaryText(_ capability: ConnectionSummary.VideoCallCapability) -> Text {
+        switch capability {
+        case .mayStutterUnderLoad:
+            return Text("Video calls may stutter while the connection is busy.")
+        case .limitedBandwidth:
+            return Text("Video calls may struggle at this bandwidth.")
+        case .smoothHD1080p:
+            return Text("Smooth 1080p HD video calls.")
+        case .smoothHD720p:
+            return Text("Smooth 720p HD video calls.")
         }
     }
 
@@ -493,6 +584,29 @@ struct SpeedTestView: View {
                 .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
         }
         .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Plan speed
+
+    @ViewBuilder
+    private func planSection(_ result: TestResult) -> some View {
+        let downloadText = SpeedFormat.planComparisonText(measuredMbps: result.download.p90Mbps, planMbps: planDownloadMbps)
+        let uploadText = SpeedFormat.planComparisonText(measuredMbps: result.upload.p90Mbps, planMbps: planUploadMbps)
+        if downloadText != nil || uploadText != nil {
+            card(title: String(localized: "Your Plan")) {
+                VStack(spacing: 10) {
+                    if let downloadText {
+                        infoRow(label: String(localized: "Download"), value: downloadText)
+                    }
+                    if downloadText != nil && uploadText != nil {
+                        Divider()
+                    }
+                    if let uploadText {
+                        infoRow(label: String(localized: "Upload"), value: uploadText)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Server location
@@ -582,23 +696,57 @@ struct SpeedTestView: View {
     // MARK: - Latency measurements
 
     private func latencySection(_ result: TestResult) -> some View {
-        card(title: "Latency Measurements") {
+        let hasRPM = SpeedFormat.responsivenessRPM(loadedLatencyMs: result.downloadLoadedLatency?.medianMs) != nil
+            || SpeedFormat.responsivenessRPM(loadedLatencyMs: result.uploadLoadedLatency?.medianMs) != nil
+        return card(title: "Latency Measurements") {
             VStack(spacing: 10) {
                 latencyRow(label: "Unloaded", summary: result.idleLatency)
                 Divider()
-                latencyRow(label: "During download", summary: result.downloadLoadedLatency)
+                latencyRow(label: "During download", summary: result.downloadLoadedLatency, showsRPM: true)
                 Divider()
-                latencyRow(label: "During upload", summary: result.uploadLoadedLatency)
+                latencyRow(label: "During upload", summary: result.uploadLoadedLatency, showsRPM: true)
+                if let grade = result.bufferbloatGrade, let increase = result.loadedLatencyIncreaseMs {
+                    Divider()
+                    bufferbloatRow(grade: grade, increaseMs: increase)
+                    if grade.needsRouterTip {
+                        Text("Turning on Smart Queue, SQM, or similar on your router usually helps. Some latency rise is normal on cellular.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if hasRPM {
+                    Text("RPM is an estimate from loaded latency (60,000 ÷ ms); a full responsiveness test measures it differently.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
 
-    private func latencyRow(label: String, summary: LatencySummary?) -> some View {
-        AdaptiveRow {
+    private func bufferbloatRow(grade: BufferbloatGrade, increaseMs: Double) -> some View {
+        let detail = "\(grade.rawValue) (+\(SpeedFormat.milliseconds(increaseMs)))"
+        return AdaptiveRow {
+            Text("Bufferbloat").foregroundStyle(.secondary)
+        } value: {
+            Text(detail)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabelAndValue(String(localized: "Bufferbloat"), String(localized: "Grade \(grade.rawValue), plus \(SpeedFormat.milliseconds(increaseMs))"))
+    }
+
+    private func latencyRow(label: String, summary: LatencySummary?, showsRPM: Bool = false) -> some View {
+        let rpm = showsRPM ? SpeedFormat.responsivenessRPM(loadedLatencyMs: summary?.medianMs) : nil
+        return AdaptiveRow {
             Text(label).foregroundStyle(.secondary)
         } value: {
             if let summary {
-                Text(latencyText(summary))
+                Text(latencyText(summary, rpm: rpm))
                     .monospacedDigit()
             } else {
                 Text("Not measured")
@@ -606,13 +754,32 @@ struct SpeedTestView: View {
             }
         }
         .font(.subheadline)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabelAndValue(label, latencyAccessibilityText(summary, rpm: rpm))
     }
 
-    private func latencyText(_ summary: LatencySummary) -> String {
-        let average = "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) avg"
-        guard let jitter = summary.jitterMs else { return average }
-        return "\(average) · \(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"
+    private func latencyText(_ summary: LatencySummary, rpm: Int?) -> String {
+        let average = String(localized: "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) avg")
+        var parts = [average]
+        if let jitter = summary.jitterMs {
+            parts.append(String(localized: "\(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"))
+        }
+        if let rpm {
+            parts.append(String(localized: "~\(rpm.formatted(.number.grouping(.automatic))) RPM est."))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func latencyAccessibilityText(_ summary: LatencySummary?, rpm: Int?) -> String {
+        guard let summary else { return String(localized: "Not measured") }
+        var parts = [String(localized: "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) average")]
+        if let jitter = summary.jitterMs {
+            parts.append(String(localized: "\(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"))
+        }
+        if let rpm {
+            parts.append(String(localized: "estimated \(rpm) round trips per minute"))
+        }
+        return parts.joined(separator: ", ")
     }
 
     // MARK: - Shared card container
@@ -790,8 +957,27 @@ private struct HeroCard: View {
 
     var body: some View {
         ZStack {
-            ThroughputGraph(samples: heroSamples, color: heroGraphColor, blurred: runner.phase == .finished)
-                .clipShape(.rect(cornerRadius: 32))
+            ThroughputGraph(
+                samples: heroSamples,
+                color: heroGraphColor,
+                latencySamples: heroLatencySamples,
+                blurred: runner.phase == .finished
+            )
+            .clipShape(.rect(cornerRadius: 32))
+
+            if let maxLatencyMs = heroLatencyMaxMs {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Text("0–\(SpeedFormat.milliseconds(maxLatencyMs))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 14)
+                            .padding(.top, 10)
+                    }
+                    Spacer()
+                }
+            }
 
             VStack(spacing: 6) {
                 Image(systemName: heroIcon)
@@ -859,6 +1045,19 @@ private struct HeroCard: View {
         case .finished: return runner.downloadSamples
         default: return []
         }
+    }
+
+    private var heroLatencySamples: [Double] {
+        switch runner.phase {
+        case .download: return runner.downloadLatencySamples
+        case .upload: return runner.uploadLatencySamples
+        default: return []
+        }
+    }
+
+    private var heroLatencyMaxMs: Double? {
+        guard let maxVal = heroLatencySamples.max(), maxVal > 0 else { return nil }
+        return (maxVal * 1.25).rounded(.up)
     }
 
     private var heroGraphColor: Color {
@@ -1039,36 +1238,62 @@ private struct AdaptiveRow<Label: View, Value: View>: View {
 private struct ThroughputGraph: View {
     let samples: [Double]
     let color: Color
+    var latencySamples: [Double] = []
+    var latencyColor: Color = .orange
     var blurred: Bool = false
 
     var body: some View {
         Canvas { context, size in
-            guard samples.count > 1 else { return }
-            let maxValue = max(samples.max() ?? 1, 1) * 1.25
-            let stepX = size.width / CGFloat(samples.count - 1)
-            let points = samples.enumerated().map { index, value in
-                CGPoint(x: CGFloat(index) * stepX, y: size.height * (1 - CGFloat(value / maxValue)))
+            if samples.count > 1 {
+                let maxValue = max(samples.max() ?? 1, 1) * 1.25
+                let stepX = size.width / CGFloat(samples.count - 1)
+                let points = samples.enumerated().map { index, value in
+                    CGPoint(x: CGFloat(index) * stepX, y: size.height * (1 - CGFloat(value / maxValue)))
+                }
+
+                let line = smoothPath(through: points)
+                var area = line
+                area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
+                area.addLine(to: CGPoint(x: points[0].x, y: size.height))
+                area.closeSubpath()
+
+                context.fill(
+                    area,
+                    with: .linearGradient(
+                        Gradient(colors: [color.opacity(0.28), color.opacity(0.02)]),
+                        startPoint: CGPoint(x: 0, y: 0),
+                        endPoint: CGPoint(x: 0, y: size.height)
+                    )
+                )
+                context.stroke(
+                    line,
+                    with: .color(color.opacity(blurred ? 0.85 : 0.7)),
+                    lineWidth: blurred ? 2.5 : 2
+                )
             }
 
-            let line = smoothPath(through: points)
-            var area = line
-            area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
-            area.addLine(to: CGPoint(x: points[0].x, y: size.height))
-            area.closeSubpath()
-
-            context.fill(
-                area,
-                with: .linearGradient(
-                    Gradient(colors: [color.opacity(0.28), color.opacity(0.02)]),
-                    startPoint: CGPoint(x: 0, y: 0),
-                    endPoint: CGPoint(x: 0, y: size.height)
-                )
-            )
-            context.stroke(
-                line,
-                with: .color(color.opacity(blurred ? 0.85 : 0.7)),
-                lineWidth: blurred ? 2.5 : 2
-            )
+            // Loaded latency overlay on its own independent ms scale.
+            if !latencySamples.isEmpty {
+                let maxLatency = max(latencySamples.max() ?? 1, 1) * 1.25
+                let count = latencySamples.count
+                let latencyPoints: [CGPoint] = latencySamples.enumerated().map { index, ms in
+                    let x = count == 1 ? size.width / 2 : size.width * CGFloat(index) / CGFloat(count - 1)
+                    let y = size.height * (1 - CGFloat(max(0, ms) / maxLatency))
+                    return CGPoint(x: x, y: y)
+                }
+                if latencyPoints.count > 1 {
+                    let latencyLine = smoothPath(through: latencyPoints)
+                    context.stroke(
+                        latencyLine,
+                        with: .color(latencyColor.opacity(0.75)),
+                        style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])
+                    )
+                }
+                for point in latencyPoints {
+                    let dot = Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5))
+                    context.fill(dot, with: .color(latencyColor.opacity(0.85)))
+                }
+            }
         }
         .blur(radius: blurred ? 6 : 0)
     }
@@ -1272,5 +1497,78 @@ private extension View {
         #else
         keyboardShortcut(.cancelAction)
         #endif
+    }
+}
+
+// MARK: - Plan speed settings
+
+private struct PlanSpeedSettingsView: View {
+    @Binding var downloadMbps: Double
+    @Binding var uploadMbps: Double
+    @Environment(\.dismiss) private var dismiss
+    @State private var downloadInput = ""
+    @State private var uploadInput = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    speedField(title: String(localized: "Download (Mbps)"), text: $downloadInput)
+                    speedField(title: String(localized: "Upload (Mbps)"), text: $uploadInput)
+                } footer: {
+                    Text("Optional. Stored on this device only. Enter 1000 for 1 Gbps, or leave blank to hide plan comparisons.")
+                }
+
+                if downloadMbps > 0 || uploadMbps > 0 {
+                    Section {
+                        Button("Clear Plan Speed", role: .destructive) {
+                            downloadMbps = 0
+                            uploadMbps = 0
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            #if !os(tvOS)
+            .formStyle(.grouped)
+            #endif
+            .navigationTitle("Plan Speed")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        // Text that isn't a speed would otherwise be saved as
+                        // "no plan" without a word.
+                        .disabled(!Self.isValid(downloadInput) || !Self.isValid(uploadInput))
+                }
+            }
+            .onAppear {
+                downloadInput = SpeedFormat.planInputText(downloadMbps)
+                uploadInput = SpeedFormat.planInputText(uploadMbps)
+            }
+        }
+    }
+
+    private func speedField(title: String, text: Binding<String>) -> some View {
+        TextField(title, text: text)
+            #if os(iOS)
+            .keyboardType(.decimalPad)
+            #endif
+    }
+
+    private func save() {
+        downloadMbps = SpeedFormat.planMbps(fromInput: downloadInput) ?? 0
+        uploadMbps = SpeedFormat.planMbps(fromInput: uploadInput) ?? 0
+        dismiss()
+    }
+
+    /// Blank clears the plan; anything else has to be a speed.
+    private static func isValid(_ input: String) -> Bool {
+        input.allSatisfy(\.isWhitespace) || SpeedFormat.planMbps(fromInput: input) != nil
     }
 }

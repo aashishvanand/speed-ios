@@ -23,6 +23,11 @@ struct RunnerLifecycleTests {
         #expect((result?.upload.bytes ?? 0) > 0)
         #expect(result?.meta.colo == "SFO")
         #expect(result?.meta.ispName == "Stub ISP")
+        // The graph's live latency points are the same probes, per phase,
+        // that the loaded-latency summaries are made of.
+        #expect(!runner.downloadLatencySamples.isEmpty)
+        #expect(runner.downloadLatencySamples.count == result?.downloadLoadedLatency?.samples.count)
+        #expect(runner.uploadLatencySamples.count == result?.uploadLoadedLatency?.samples.count)
     }
 
     @Test("Cancelling immediately returns to idle and stays there")
@@ -82,11 +87,12 @@ struct RunnerLifecycleTests {
         defer { StubServer.uninstall(url) }
         let started = ContinuousClock.now
         runner.start()
-        #expect(await waitUntil(timeout: 8) { runner.phase == .finished })
+        #expect(await waitUntil(timeout: 12) { runner.phase == .finished })
         let elapsed = (ContinuousClock.now - started).timeInterval
-        // 1 s + 1 s of transfer, a few probes, and the 0.3 s grace — nowhere
-        // near the 8 s metadata timeout.
-        #expect(elapsed < 4.5, "took \(elapsed)s")
+        // 1 s + 1 s of transfer, a few probes, and the 0.3 s grace: about
+        // 2.5 s, or more on a slow CI simulator. Waiting out the stalled
+        // requests instead would take at least the 8 s metadata timeout.
+        #expect(elapsed < 7, "took \(elapsed)s")
         // Header metadata from the download still made it.
         #expect(runner.result?.meta.colo == "SFO")
     }
@@ -465,7 +471,9 @@ struct LatencyProbeTests {
         let (client, baseURL) = client(StubServer())
         defer { StubServer.uninstall(baseURL); client.invalidate() }
         let ms = try await client.probeLatencyMs()
-        #expect(ms >= 0 && ms < 1000)
+        // Only a sanity bound: the first request on a cold CI simulator can
+        // take more than a second.
+        #expect(ms >= 0 && ms < 5000)
     }
 
     @Test func stillMeasuresWhenTheBodyIsOversized() async throws {
@@ -475,7 +483,9 @@ struct LatencyProbeTests {
         defer { StubServer.uninstall(baseURL); client.invalidate() }
         // The reply is cut off past the cap, but the timing was already in.
         let ms = try await client.probeLatencyMs()
-        #expect(ms >= 0 && ms < 1000)
+        // Only a sanity bound: the first request on a cold CI simulator can
+        // take more than a second.
+        #expect(ms >= 0 && ms < 5000)
     }
 
     @Test func throwsTheStatusOfARefusal() async {

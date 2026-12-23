@@ -144,7 +144,8 @@ xcodebuild test -project CFSpeed.xcodeproj -scheme CFSpeed-macOS \
 Xcode Cloud runs the engine tests before every release archive
 (`ci_scripts/ci_pre_xcodebuild.sh`), and a failure stops the build. The GitHub
 Actions workflow, which runs the engine tests on macOS, iOS and tvOS and builds
-all three apps, is manual only: start it from the Actions tab.
+all three apps, runs on pushes to `dev`, on pull requests to `dev` and
+`testflight`, and manually from the Actions tab.
 
 ## Localization
 
@@ -161,13 +162,13 @@ xcodebuild -exportLocalizations -project CFSpeed.xcodeproj \
 
 ## Branches and releases
 
-- `dev`: day-to-day work. Pushes don't trigger any CI.
+- `dev`: day-to-day work. Pushes and pull requests run GitHub Actions CI.
 - `testflight`: release branch. Xcode Cloud archives the iOS, tvOS and macOS
   apps from each push and uploads them to TestFlight. To ship a build, open
   a pull request from `dev` into `testflight`
-  (`gh pr create --base testflight --head dev`) and merge it. Xcode Cloud runs
-  the engine tests before archiving; run the GitHub workflow by hand first if
-  you want the full cross-platform check.
+  (`gh pr create --base testflight --head dev`) and merge it. The pull request
+  runs GitHub Actions CI across all platforms, and Xcode Cloud runs the engine
+  tests before archiving.
   A direct `git push origin dev:testflight` is rejected after the first
   merge, because `testflight` then has merge commits that `dev` lacks.
 - `website`: the privacy, terms and support pages, deployed as a Cloudflare

@@ -42,8 +42,8 @@ final class TVRemoteUITests: XCTestCase {
     func testResultFitsOnOneScreen() {
         let app = launch("result")
 
-        // Two columns: the numbers on the left, every result card on the
-        // right, with nothing below the fold.
+        // Three columns: the numbers, the network cards, then latency, with
+        // nothing below the fold.
         // The whole card, not just its heading: a card that grew past the
         // fold would keep its title in view while clipping its rows.
         for card in ["Network Quality", "Server Location", "Latency Measurements"] {
