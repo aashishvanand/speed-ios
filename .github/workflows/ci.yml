@@ -1,10 +1,16 @@
 name: CI
 
-# Manual only. This repo is private, so macOS runner minutes come out of the
-# monthly Actions allowance at 10x the Linux rate. Releases are built by Xcode
-# Cloud from the testflight branch (see ci_scripts/). Run this by hand from
-# the Actions tab when you want a full check across all platforms.
+# Runs on pushes to dev and pull requests targeting dev or testflight, plus
+# manual dispatch from the Actions tab. Releases are built by Xcode Cloud from
+# the testflight branch (see ci_scripts/).
 on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+      - testflight
   workflow_dispatch:
 
 # Read the code, nothing else.
@@ -56,8 +62,11 @@ jobs:
           # the test run and trips the timing assertions.
           xcrun simctl boot "$id" || true
           xcrun simctl bootstatus "$id" -b
+          # One test at a time: the runner tests measure real elapsed time,
+          # and running every suite at once starves them on a CI simulator.
           xcodebuild test \
             -scheme CFSpeedKit \
+            -parallel-testing-enabled NO \
             -destination "platform=${{ matrix.platform }} Simulator,id=$id"
 
   apps:
