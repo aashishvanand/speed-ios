@@ -51,3 +51,19 @@ extension QualityGrade {
         }
     }
 }
+
+extension BufferbloatGrade {
+    /// Reuses the contrast-checked `QualityGrade` palette so every grade
+    /// clears 4.5:1 in standard contrast and 7:1 with Increase Contrast on.
+    func textColor(scheme: ColorScheme, contrast: ColorSchemeContrast) -> Color {
+        let mapped: QualityGrade
+        switch self {
+        case .aPlus, .a: mapped = .great
+        case .b: mapped = .good
+        case .c: mapped = .average
+        case .d: mapped = .poor
+        case .f: mapped = .bad
+        }
+        return mapped.textColor(scheme: scheme, contrast: contrast)
+    }
+}

@@ -334,7 +334,7 @@ struct SpeedTestView: View {
         // No quality card when a metric the scoring needs went unmeasured:
         // better a missing card than a grade we can't stand behind.
         if let quality = result.quality {
-            qualitySection(quality)
+            qualitySection(quality, summary: ConnectionSummary(result: result))
         }
         planSection(result)
         serverSection(result.meta)
@@ -365,14 +365,7 @@ struct SpeedTestView: View {
     }
 
     private func saveHistoryEntry(for result: TestResult) {
-        let entry = TestHistoryEntry(
-            downloadMbps: result.download.p90Mbps,
-            uploadMbps: result.upload.p90Mbps,
-            pingMs: result.idleLatency.medianMs,
-            jitterMs: result.idleLatency.jitterMs,
-            ispName: result.meta.ispName,
-            connectionType: connectivity.connectionType
-        )
+        let entry = TestHistoryEntry(result: result, connectionType: connectivity.connectionType)
         HistoryStore.record(entry, in: modelContext)
     }
 
@@ -488,7 +481,7 @@ struct SpeedTestView: View {
 
     // MARK: - Network quality
 
-    private func qualitySection(_ quality: NetworkQuality) -> some View {
+    private func qualitySection(_ quality: NetworkQuality, summary: ConnectionSummary?) -> some View {
         card(title: "Network Quality") {
             VStack(spacing: 10) {
                 qualityRow(label: "Video Streaming", grade: quality.videoStreaming)
@@ -496,7 +489,49 @@ struct SpeedTestView: View {
                 qualityRow(label: "Online Gaming", grade: quality.onlineGaming)
                 Divider()
                 qualityRow(label: "Video Chatting", grade: quality.videoChatting)
+                if let summary {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        streamingSummaryText(summary.streaming)
+                        videoCallSummaryText(summary.videoCalls)
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                }
             }
+        }
+    }
+
+    private func streamingSummaryText(_ capability: ConnectionSummary.StreamingCapability) -> Text {
+        switch capability {
+        case .ultraHD4K(let streams) where streams >= 4:
+            return Text("Enough for 4K streaming on 4 or more screens.")
+        case .ultraHD4K(let streams) where streams == 1:
+            return Text("Enough for 4K streaming on 1 screen.")
+        case .ultraHD4K(let streams):
+            return Text("Enough for 4K streaming on \(streams) screens.")
+        case .fullHD1080p:
+            return Text("Enough for 1080p HD streaming.")
+        case .hd720p:
+            return Text("Enough for 720p HD streaming.")
+        case .belowHD:
+            return Text("Below the speed needed for HD streaming.")
+        }
+    }
+
+    private func videoCallSummaryText(_ capability: ConnectionSummary.VideoCallCapability) -> Text {
+        switch capability {
+        case .mayStutterUnderLoad:
+            return Text("Video calls may stutter while the connection is busy.")
+        case .limitedBandwidth:
+            return Text("Video calls may struggle at this bandwidth.")
+        case .smoothHD1080p:
+            return Text("Smooth 1080p HD video calls.")
+        case .smoothHD720p:
+            return Text("Smooth 720p HD video calls.")
         }
     }
 
@@ -518,16 +553,16 @@ struct SpeedTestView: View {
         let downloadText = SpeedFormat.planComparisonText(measuredMbps: result.download.p90Mbps, planMbps: planDownloadMbps)
         let uploadText = SpeedFormat.planComparisonText(measuredMbps: result.upload.p90Mbps, planMbps: planUploadMbps)
         if downloadText != nil || uploadText != nil {
-            card(title: "Your Plan") {
+            card(title: String(localized: "Your Plan")) {
                 VStack(spacing: 10) {
                     if let downloadText {
-                        infoRow(label: "Download", value: downloadText)
+                        infoRow(label: String(localized: "Download"), value: downloadText)
                     }
                     if downloadText != nil && uploadText != nil {
                         Divider()
                     }
                     if let uploadText {
-                        infoRow(label: "Upload", value: uploadText)
+                        infoRow(label: String(localized: "Upload"), value: uploadText)
                     }
                 }
             }
@@ -621,23 +656,57 @@ struct SpeedTestView: View {
     // MARK: - Latency measurements
 
     private func latencySection(_ result: TestResult) -> some View {
-        card(title: "Latency Measurements") {
+        let hasRPM = SpeedFormat.responsivenessRPM(loadedLatencyMs: result.downloadLoadedLatency?.medianMs) != nil
+            || SpeedFormat.responsivenessRPM(loadedLatencyMs: result.uploadLoadedLatency?.medianMs) != nil
+        return card(title: "Latency Measurements") {
             VStack(spacing: 10) {
                 latencyRow(label: "Unloaded", summary: result.idleLatency)
                 Divider()
-                latencyRow(label: "During download", summary: result.downloadLoadedLatency)
+                latencyRow(label: "During download", summary: result.downloadLoadedLatency, showsRPM: true)
                 Divider()
-                latencyRow(label: "During upload", summary: result.uploadLoadedLatency)
+                latencyRow(label: "During upload", summary: result.uploadLoadedLatency, showsRPM: true)
+                if let grade = result.bufferbloatGrade, let increase = result.loadedLatencyIncreaseMs {
+                    Divider()
+                    bufferbloatRow(grade: grade, increaseMs: increase)
+                    if grade.needsRouterTip {
+                        Text("Turning on Smart Queue, SQM, or similar on your router usually helps. Some latency rise is normal on cellular.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if hasRPM {
+                    Text("RPM is an estimate from loaded latency (60,000 ÷ ms); a full responsiveness test measures it differently.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
 
-    private func latencyRow(label: String, summary: LatencySummary?) -> some View {
-        AdaptiveRow {
+    private func bufferbloatRow(grade: BufferbloatGrade, increaseMs: Double) -> some View {
+        let detail = "\(grade.rawValue) (+\(SpeedFormat.milliseconds(increaseMs)))"
+        return AdaptiveRow {
+            Text("Bufferbloat").foregroundStyle(.secondary)
+        } value: {
+            Text(detail)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabelAndValue(String(localized: "Bufferbloat"), String(localized: "Grade \(grade.rawValue), plus \(SpeedFormat.milliseconds(increaseMs))"))
+    }
+
+    private func latencyRow(label: String, summary: LatencySummary?, showsRPM: Bool = false) -> some View {
+        let rpm = showsRPM ? SpeedFormat.responsivenessRPM(loadedLatencyMs: summary?.medianMs) : nil
+        return AdaptiveRow {
             Text(label).foregroundStyle(.secondary)
         } value: {
             if let summary {
-                Text(latencyText(summary))
+                Text(latencyText(summary, rpm: rpm))
                     .monospacedDigit()
             } else {
                 Text("Not measured")
@@ -645,13 +714,32 @@ struct SpeedTestView: View {
             }
         }
         .font(.subheadline)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabelAndValue(label, latencyAccessibilityText(summary, rpm: rpm))
     }
 
-    private func latencyText(_ summary: LatencySummary) -> String {
-        let average = "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) avg"
-        guard let jitter = summary.jitterMs else { return average }
-        return "\(average) · \(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"
+    private func latencyText(_ summary: LatencySummary, rpm: Int?) -> String {
+        let average = String(localized: "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) avg")
+        var parts = [average]
+        if let jitter = summary.jitterMs {
+            parts.append(String(localized: "\(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"))
+        }
+        if let rpm {
+            parts.append(String(localized: "~\(rpm.formatted(.number.grouping(.automatic))) RPM est."))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func latencyAccessibilityText(_ summary: LatencySummary?, rpm: Int?) -> String {
+        guard let summary else { return String(localized: "Not measured") }
+        var parts = [String(localized: "\(SpeedFormat.milliseconds(summary.avgMs, fractionDigits: 1)) average")]
+        if let jitter = summary.jitterMs {
+            parts.append(String(localized: "\(SpeedFormat.milliseconds(jitter, fractionDigits: 1)) jitter"))
+        }
+        if let rpm {
+            parts.append(String(localized: "estimated \(rpm) round trips per minute"))
+        }
+        return parts.joined(separator: ", ")
     }
 
     // MARK: - Shared card container
@@ -1327,8 +1415,8 @@ private struct PlanSpeedSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    speedField(title: "Download (Mbps)", text: $downloadInput)
-                    speedField(title: "Upload (Mbps)", text: $uploadInput)
+                    speedField(title: String(localized: "Download (Mbps)"), text: $downloadInput)
+                    speedField(title: String(localized: "Upload (Mbps)"), text: $uploadInput)
                 } footer: {
                     Text("Optional. Stored on this device only. Enter 1000 for 1 Gbps, or leave blank to hide plan comparisons.")
                 }
@@ -1356,11 +1444,14 @@ private struct PlanSpeedSettingsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
+                        // Text that isn't a speed would otherwise be saved as
+                        // "no plan" without a word.
+                        .disabled(!Self.isValid(downloadInput) || !Self.isValid(uploadInput))
                 }
             }
             .onAppear {
-                downloadInput = Self.formatInput(downloadMbps)
-                uploadInput = Self.formatInput(uploadMbps)
+                downloadInput = SpeedFormat.planInputText(downloadMbps)
+                uploadInput = SpeedFormat.planInputText(uploadMbps)
             }
         }
     }
@@ -1373,20 +1464,13 @@ private struct PlanSpeedSettingsView: View {
     }
 
     private func save() {
-        downloadMbps = Self.parseInput(downloadInput)
-        uploadMbps = Self.parseInput(uploadInput)
+        downloadMbps = SpeedFormat.planMbps(fromInput: downloadInput) ?? 0
+        uploadMbps = SpeedFormat.planMbps(fromInput: uploadInput) ?? 0
         dismiss()
     }
 
-    private static func formatInput(_ mbps: Double) -> String {
-        guard mbps > 0, mbps.isFinite else { return "" }
-        return mbps.rounded() == mbps ? String(Int(mbps)) : String(mbps)
-    }
-
-    private static func parseInput(_ text: String) -> Double {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: ",", with: ".")
-        guard let value = Double(trimmed), value.isFinite, value > 0 else { return 0 }
-        return value
+    /// Blank clears the plan; anything else has to be a speed.
+    private static func isValid(_ input: String) -> Bool {
+        input.allSatisfy(\.isWhitespace) || SpeedFormat.planMbps(fromInput: input) != nil
     }
 }

@@ -7,7 +7,7 @@ import Foundation
 /// formula is neutralized first: ISP names come from Cloudflare's `/meta`,
 /// and a value like `=HYPERLINK(…)` must open as text, not run.
 public enum HistoryCSV {
-    public static let header = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp"
+    public static let header = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp,download_loaded_latency_ms,upload_loaded_latency_ms,colo,city,bytes_transferred,video_streaming,online_gaming,video_chatting"
 
     public static func csv(_ entries: [TestHistoryEntry]) -> String {
         csv(entries.map(Row.init))
@@ -23,8 +23,32 @@ public enum HistoryCSV {
         public var latencyMs: Double
         public var jitterMs: Double?
         public var isp: String?
+        public var downloadLoadedLatencyMs: Double?
+        public var uploadLoadedLatencyMs: Double?
+        public var colo: String?
+        public var city: String?
+        public var bytesTransferred: Int64?
+        public var videoStreaming: String?
+        public var onlineGaming: String?
+        public var videoChatting: String?
 
-        public init(date: Date, connection: String, downloadMbps: Double, uploadMbps: Double, latencyMs: Double, jitterMs: Double?, isp: String?) {
+        public init(
+            date: Date,
+            connection: String,
+            downloadMbps: Double,
+            uploadMbps: Double,
+            latencyMs: Double,
+            jitterMs: Double?,
+            isp: String?,
+            downloadLoadedLatencyMs: Double? = nil,
+            uploadLoadedLatencyMs: Double? = nil,
+            colo: String? = nil,
+            city: String? = nil,
+            bytesTransferred: Int64? = nil,
+            videoStreaming: String? = nil,
+            onlineGaming: String? = nil,
+            videoChatting: String? = nil
+        ) {
             self.date = date
             self.connection = connection
             self.downloadMbps = downloadMbps
@@ -32,9 +56,18 @@ public enum HistoryCSV {
             self.latencyMs = latencyMs
             self.jitterMs = jitterMs
             self.isp = isp
+            self.downloadLoadedLatencyMs = downloadLoadedLatencyMs
+            self.uploadLoadedLatencyMs = uploadLoadedLatencyMs
+            self.colo = colo
+            self.city = city
+            self.bytesTransferred = bytesTransferred
+            self.videoStreaming = videoStreaming
+            self.onlineGaming = onlineGaming
+            self.videoChatting = videoChatting
         }
 
         init(_ entry: TestHistoryEntry) {
+            let quality = entry.quality
             self.init(
                 date: entry.date,
                 connection: entry.connectionType.displayName,
@@ -42,7 +75,15 @@ public enum HistoryCSV {
                 uploadMbps: entry.uploadMbps,
                 latencyMs: entry.pingMs,
                 jitterMs: entry.jitterMs,
-                isp: entry.ispName
+                isp: entry.ispName,
+                downloadLoadedLatencyMs: entry.downloadLoadedLatencyMs,
+                uploadLoadedLatencyMs: entry.uploadLoadedLatencyMs,
+                colo: entry.colo,
+                city: entry.city,
+                bytesTransferred: entry.bytesTransferred,
+                videoStreaming: quality?.videoStreaming.rawValue,
+                onlineGaming: quality?.onlineGaming.rawValue,
+                videoChatting: quality?.videoChatting.rawValue
             )
         }
     }
@@ -60,6 +101,14 @@ public enum HistoryCSV {
                 String(row.latencyMs),
                 row.jitterMs.map { String($0) } ?? "",
                 text(row.isp ?? ""),
+                row.downloadLoadedLatencyMs.map { String($0) } ?? "",
+                row.uploadLoadedLatencyMs.map { String($0) } ?? "",
+                text(row.colo ?? ""),
+                text(row.city ?? ""),
+                row.bytesTransferred.map { String($0) } ?? "",
+                text(row.videoStreaming ?? ""),
+                text(row.onlineGaming ?? ""),
+                text(row.videoChatting ?? ""),
             ]
             lines.append(fields.map(escape).joined(separator: ","))
         }
