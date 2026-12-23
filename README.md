@@ -172,9 +172,6 @@ xcodebuild -exportLocalizations -project CFSpeed.xcodeproj \
   A direct `git push origin dev:testflight` is rejected after the first
   merge, because `testflight` then has merge commits that `dev` lacks.
 
-The privacy, terms and support pages are in a separate private repository,
-`speed-website`.
-
 Xcode Cloud doesn't run XcodeGen itself, so `ci_scripts/ci_post_clone.sh`
 generates `CFSpeed.xcodeproj` before it builds, with a pinned XcodeGen release
 whose SHA-256 is checked before it runs. The GitHub workflow uses the same script.
