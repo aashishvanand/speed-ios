@@ -269,6 +269,8 @@ struct HistoryView: View {
 /// CSV file of its own.
 private struct HistoryDetailView: View {
     let entry: TestHistoryEntry
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     /// Written once on appear; the share sheet hands this file over.
     @State private var exportURL: URL?
     #if !os(tvOS)
@@ -281,10 +283,38 @@ private struct HistoryDetailView: View {
                 metricRow("Download", icon: "arrow.down.circle", value: SpeedFormat.text(entry.downloadMbps))
                 metricRow("Upload", icon: "arrow.up.circle", value: SpeedFormat.text(entry.uploadMbps))
                 metricRow("Idle Latency", icon: "timer", value: SpeedFormat.milliseconds(entry.pingMs))
-                jitterRow
+                optionalMetricRow(String(localized: "During download"), icon: "arrow.down.to.line", value: entry.downloadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow(String(localized: "During upload"), icon: "arrow.up.to.line", value: entry.uploadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow(String(localized: "Jitter"), icon: "waveform.path", value: entry.jitterMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow(String(localized: "Data Used"), icon: "externaldrive", value: entry.bytesTransferred.map { SpeedFormat.bytes(UInt64(max(0, $0))) })
+            }
+            Section("Network Quality") {
+                if let quality = entry.quality {
+                    gradeRow(String(localized: "Video Streaming"), grade: quality.videoStreaming)
+                    gradeRow(String(localized: "Online Gaming"), grade: quality.onlineGaming)
+                    gradeRow(String(localized: "Video Chatting"), grade: quality.videoChatting)
+                } else {
+                    LabeledContent {
+                        Text("Not measured")
+                            .foregroundStyle(.secondary)
+                    } label: {
+                        Text("Quality grades")
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             Section("Network") {
                 LabeledContent("Connection", value: entry.connectionType.displayName)
+                if let server = serverLocationText {
+                    LabeledContent("Server", value: server)
+                } else {
+                    LabeledContent {
+                        Text("Not measured")
+                            .foregroundStyle(.secondary)
+                    } label: {
+                        Text("Server")
+                    }
+                }
                 if let isp = entry.ispName, !isp.isEmpty {
                     LabeledContent("Network", value: isp)
                 }
@@ -320,6 +350,15 @@ private struct HistoryDetailView: View {
         #endif
     }
 
+    private var serverLocationText: String? {
+        switch (entry.city, entry.colo) {
+        case let (city?, colo?) where !city.isEmpty && !colo.isEmpty: return "\(city) (\(colo))"
+        case let (city?, _) where !city.isEmpty: return city
+        case let (_, colo?) where !colo.isEmpty: return colo
+        default: return nil
+        }
+    }
+
     private func metricRow(_ name: String, icon: String, value: String) -> some View {
         LabeledContent {
             Text(value)
@@ -331,18 +370,26 @@ private struct HistoryDetailView: View {
         }
     }
 
-    /// A single idle probe has no jitter. That's missing data, not 0 ms —
-    /// the same wording the main screen uses for an unmeasured latency.
+    private func gradeRow(_ name: String, grade: QualityGrade) -> some View {
+        LabeledContent(name) {
+            Text(grade.rawValue)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
+        }
+    }
+
+    /// Missing measurements (such as jitter from a single probe or fields
+    /// absent in migrated rows) read as "Not measured", never as 0.
     @ViewBuilder
-    private var jitterRow: some View {
-        if let jitter = entry.jitterMs {
-            metricRow("Jitter", icon: "waveform.path", value: SpeedFormat.milliseconds(jitter, fractionDigits: 1))
+    private func optionalMetricRow(_ name: String, icon: String, value: String?) -> some View {
+        if let value {
+            metricRow(name, icon: icon, value: value)
         } else {
             LabeledContent {
                 Text("Not measured")
                     .foregroundStyle(.secondary)
             } label: {
-                Label("Jitter", systemImage: "waveform.path")
+                Label(name, systemImage: icon)
                     .foregroundStyle(.secondary)
             }
         }

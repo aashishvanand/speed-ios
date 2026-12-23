@@ -39,10 +39,10 @@ struct ShareCardData: Identifiable, Sendable {
         self.downloadMbps = entry.downloadMbps
         self.uploadMbps = entry.uploadMbps
         self.idleLatencyMs = entry.pingMs
-        self.downloadLoadedLatencyMs = nil
-        self.uploadLoadedLatencyMs = nil
-        self.quality = nil
-        self.dataCenter = nil
+        self.downloadLoadedLatencyMs = entry.downloadLoadedLatencyMs
+        self.uploadLoadedLatencyMs = entry.uploadLoadedLatencyMs
+        self.quality = entry.quality
+        self.dataCenter = Self.formatDataCenter(city: entry.city, colo: entry.colo)
         self.ispName = entry.ispName
     }
 
@@ -137,6 +137,7 @@ struct ShareResultSheet: View {
             colorScheme: colorScheme,
             contrast: colorSchemeContrast
         )
+        .frame(width: ShareResultCard.exportWidth)
         .environment(\.colorScheme, colorScheme)
         .environment(\.dynamicTypeSize, dynamicTypeSize)
 
@@ -168,13 +169,17 @@ struct ShareResultSheet: View {
 }
 
 /// Self-contained card rendered both in the preview sheet and by `ImageRenderer`.
-/// Uses a fixed width with flexible height so large Dynamic Type sizes expand
+/// Uses a capped width with flexible height so large Dynamic Type sizes expand
 /// vertically without truncating values.
 private struct ShareResultCard: View {
     let data: ShareCardData
     let includeISP: Bool
     let colorScheme: ColorScheme
     let contrast: ColorSchemeContrast
+
+    /// Exported images are always this wide; the preview shrinks to fit
+    /// narrower screens.
+    static let exportWidth: CGFloat = 400
 
     private static let accent = Color(red: 246 / 255, green: 130 / 255, blue: 31 / 255)
 
@@ -243,7 +248,7 @@ private struct ShareResultCard: View {
             }
         }
         .padding(20)
-        .frame(width: 400, alignment: .leading)
+        .frame(maxWidth: Self.exportWidth, alignment: .leading)
         .background(backgroundColor, in: .rect(cornerRadius: 24))
     }
 
