@@ -135,8 +135,11 @@ public enum HistorySchemaV3: VersionedSchema {
         /// Quality grades recomputed from the stored inputs, or `nil` when
         /// jitter or loaded latency wasn't measured (including migrated rows).
         public var quality: NetworkQuality? {
-            let loadedMedians = [downloadLoadedLatencyMs, uploadLoadedLatencyMs].compactMap { $0 }
-            let loadedLatencyIncrease = loadedMedians.max().map { max(0, $0 - pingMs) }
+            let loadedLatencyIncrease = TestResult.loadedLatencyIncreaseMs(
+                idleMedianMs: pingMs,
+                downloadLoadedMedianMs: downloadLoadedLatencyMs,
+                uploadLoadedMedianMs: uploadLoadedLatencyMs
+            )
             return NetworkQuality(
                 download: downloadMbps,
                 latencyMs: pingMs,
