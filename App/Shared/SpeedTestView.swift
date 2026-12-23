@@ -266,16 +266,16 @@ struct SpeedTestView: View {
             }
 
             if let result = runner.result {
-                HStack(alignment: .top, spacing: 36) {
+                HStack(alignment: .top, spacing: 28) {
                     VStack(spacing: 28) { numbersAndAction }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 520)
+                        .frame(maxWidth: 452)
                     VStack(spacing: 20) { networkSections(result) }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 584)
+                        .frame(maxWidth: 606)
                     VStack(spacing: 20) { latencySection(result) }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 584)
+                        .frame(maxWidth: 606)
                 }
             } else {
                 VStack(spacing: 28) { numbersAndAction }
