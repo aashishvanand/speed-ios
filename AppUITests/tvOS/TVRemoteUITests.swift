@@ -10,9 +10,9 @@ final class TVRemoteUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(_ scene: String) -> XCUIApplication {
+    private func launch(_ scene: String, extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", scene]
+        app.launchArguments = ["-demo", scene] + extraArguments
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         _ = app.staticTexts["Speed Test Result"].waitForExistence(timeout: 10)
@@ -40,13 +40,14 @@ final class TVRemoteUITests: XCTestCase {
     }
 
     func testResultFitsOnOneScreen() {
-        let app = launch("result")
+        // With a plan set, so the optional card is on screen too.
+        let app = launch("result", extraArguments: ["-planDownloadMbps", "500", "-planUploadMbps", "100"])
 
         // Three columns: the numbers, the network cards, then latency, with
         // nothing below the fold.
         // The whole card, not just its heading: a card that grew past the
         // fold would keep its title in view while clipping its rows.
-        for card in ["Network Quality", "Server Location", "Latency Measurements"] {
+        for card in ["Network Quality", "Server Location", "Latency Measurements", "Your Plan"] {
             let element = app.descendants(matching: .any)["ResultCard.\(card)"]
             XCTAssertTrue(element.waitForExistence(timeout: 5), "\(card) card must exist")
             XCTAssertTrue(isFullyOnScreen(element, of: app), "\(card) must fit on screen without scrolling (frame \(element.frame))")
