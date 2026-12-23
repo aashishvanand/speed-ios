@@ -130,6 +130,31 @@ struct HistoryStoreTests {
         #expect(saved.quality != nil)
     }
 
+    @Test func entryKeepsTheWholeResult() throws {
+        let result = TestResult(
+            date: Date(timeIntervalSince1970: 1_000_000),
+            meta: NetworkMeta(colo: "SJC", city: "San Jose", ispName: "Example Fiber"),
+            idleLatency: try #require(LatencySummary(samples: [10, 12, 11])),
+            download: ThroughputSummary(bytes: 400, durationSeconds: 1, meanMbps: 90, medianMbps: 90, p25Mbps: 90, p75Mbps: 90, p90Mbps: 100),
+            downloadLoadedLatency: LatencySummary(samples: [20, 22, 24]),
+            upload: ThroughputSummary(bytes: 100, durationSeconds: 1, meanMbps: 40, medianMbps: 40, p25Mbps: 40, p75Mbps: 40, p90Mbps: 50),
+            uploadLoadedLatency: LatencySummary(samples: [30, 32, 34])
+        )
+        let entry = TestHistoryEntry(result: result, connectionType: .wifi)
+        #expect(entry.date == result.date)
+        #expect(entry.downloadMbps == 100)
+        #expect(entry.uploadMbps == 50)
+        #expect(entry.pingMs == 11)
+        #expect(entry.downloadLoadedLatencyMs == 22)
+        #expect(entry.uploadLoadedLatencyMs == 32)
+        #expect(entry.colo == "SJC")
+        #expect(entry.city == "San Jose")
+        #expect(entry.bytesTransferred == 500)
+        // Same grades in History as on the result screen.
+        #expect(result.quality != nil)
+        #expect(entry.quality == result.quality)
+    }
+
     @Test func storesMissingJitter() throws {
         let container = HistoryStore.previewContainer()
         let context = container.mainContext

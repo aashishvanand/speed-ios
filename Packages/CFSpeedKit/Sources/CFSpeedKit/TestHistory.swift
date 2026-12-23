@@ -175,6 +175,27 @@ public enum HistorySchemaV3: VersionedSchema {
     }
 }
 
+extension HistorySchemaV3.TestHistoryEntry {
+    /// The record of a finished run. The one place a result maps to stored
+    /// fields, so every caller saves all of them.
+    public convenience init(result: TestResult, connectionType: ConnectionType) {
+        self.init(
+            date: result.date,
+            downloadMbps: result.download.p90Mbps,
+            uploadMbps: result.upload.p90Mbps,
+            pingMs: result.idleLatency.medianMs,
+            jitterMs: result.idleLatency.jitterMs,
+            ispName: result.meta.ispName,
+            connectionType: connectionType,
+            downloadLoadedLatencyMs: result.downloadLoadedLatency?.medianMs,
+            uploadLoadedLatencyMs: result.uploadLoadedLatency?.medianMs,
+            colo: result.meta.colo,
+            city: result.meta.city,
+            bytesTransferred: Int64(clamping: result.bytesTransferred)
+        )
+    }
+}
+
 /// Every history schema version, oldest first, and how to get between them.
 public enum HistoryMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] { [HistorySchemaV1.self, HistorySchemaV2.self, HistorySchemaV3.self] }

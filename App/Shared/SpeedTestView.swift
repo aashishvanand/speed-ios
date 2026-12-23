@@ -350,19 +350,7 @@ struct SpeedTestView: View {
     }
 
     private func saveHistoryEntry(for result: TestResult) {
-        let entry = TestHistoryEntry(
-            downloadMbps: result.download.p90Mbps,
-            uploadMbps: result.upload.p90Mbps,
-            pingMs: result.idleLatency.medianMs,
-            jitterMs: result.idleLatency.jitterMs,
-            ispName: result.meta.ispName,
-            connectionType: connectivity.connectionType,
-            downloadLoadedLatencyMs: result.downloadLoadedLatency?.medianMs,
-            uploadLoadedLatencyMs: result.uploadLoadedLatency?.medianMs,
-            colo: result.meta.colo,
-            city: result.meta.city,
-            bytesTransferred: Int64(clamping: result.bytesTransferred)
-        )
+        let entry = TestHistoryEntry(result: result, connectionType: connectivity.connectionType)
         HistoryStore.record(entry, in: modelContext)
     }
 

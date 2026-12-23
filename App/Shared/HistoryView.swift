@@ -280,16 +280,16 @@ private struct HistoryDetailView: View {
                 metricRow("Download", icon: "arrow.down.circle", value: SpeedFormat.text(entry.downloadMbps))
                 metricRow("Upload", icon: "arrow.up.circle", value: SpeedFormat.text(entry.uploadMbps))
                 metricRow("Idle Latency", icon: "timer", value: SpeedFormat.milliseconds(entry.pingMs))
-                optionalMetricRow("During download", icon: "arrow.down.to.line", value: entry.downloadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
-                optionalMetricRow("During upload", icon: "arrow.up.to.line", value: entry.uploadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
-                optionalMetricRow("Jitter", icon: "waveform.path", value: entry.jitterMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
-                optionalMetricRow("Data Used", icon: "externaldrive", value: entry.bytesTransferred.map { SpeedFormat.bytes(UInt64(max(0, $0))) })
+                optionalMetricRow(String(localized: "During download"), icon: "arrow.down.to.line", value: entry.downloadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow(String(localized: "During upload"), icon: "arrow.up.to.line", value: entry.uploadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow(String(localized: "Jitter"), icon: "waveform.path", value: entry.jitterMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow(String(localized: "Data Used"), icon: "externaldrive", value: entry.bytesTransferred.map { SpeedFormat.bytes(UInt64(max(0, $0))) })
             }
             Section("Network Quality") {
                 if let quality = entry.quality {
-                    gradeRow("Video Streaming", grade: quality.videoStreaming)
-                    gradeRow("Online Gaming", grade: quality.onlineGaming)
-                    gradeRow("Video Chatting", grade: quality.videoChatting)
+                    gradeRow(String(localized: "Video Streaming"), grade: quality.videoStreaming)
+                    gradeRow(String(localized: "Online Gaming"), grade: quality.onlineGaming)
+                    gradeRow(String(localized: "Video Chatting"), grade: quality.videoChatting)
                 } else {
                     LabeledContent {
                         Text("Not measured")
