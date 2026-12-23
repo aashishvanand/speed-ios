@@ -74,23 +74,22 @@ public struct ConnectionSummary: Sendable, Equatable {
             self.streaming = .belowHD
         }
 
-        if increase >= Self.realTimeLoadedIncreaseThresholdMs {
+        // Too little bandwidth comes first: calls then struggle all the time,
+        // not only while the connection is busy.
+        if down < Self.zoomGroup720pDownloadMbps || up < Self.zoomGroup720pUploadMbps {
+            self.videoCalls = .limitedBandwidth
+        } else if increase >= Self.realTimeLoadedIncreaseThresholdMs {
             self.videoCalls = .mayStutterUnderLoad
         } else if down >= Self.zoom1080pDownloadMbps && up >= Self.zoom1080pUploadMbps {
             self.videoCalls = .smoothHD1080p
-        } else if down >= Self.zoomGroup720pDownloadMbps && up >= Self.zoomGroup720pUploadMbps {
-            self.videoCalls = .smoothHD720p
         } else {
-            self.videoCalls = .limitedBandwidth
+            self.videoCalls = .smoothHD720p
         }
     }
 
     /// Returns `nil` when quality grades or loaded latency were not measured.
     public init?(result: TestResult) {
-        guard result.quality != nil else { return nil }
-        let loadedMedians = [result.downloadLoadedLatency?.medianMs, result.uploadLoadedLatency?.medianMs].compactMap { $0 }
-        guard let maxLoaded = loadedMedians.max() else { return nil }
-        let increase = max(0, maxLoaded - result.idleLatency.medianMs)
+        guard result.quality != nil, let increase = result.loadedLatencyIncreaseMs else { return nil }
         self.init(
             downloadMbps: result.download.p90Mbps,
             uploadMbps: result.upload.p90Mbps,

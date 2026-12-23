@@ -24,6 +24,7 @@ struct ConnectionSummaryTests {
         #expect(ConnectionSummary(downloadMbps: 2.5, uploadMbps: 3.0, loadedLatencyIncreaseMs: 10).videoCalls == .smoothHD720p)
         #expect(ConnectionSummary(downloadMbps: 1.7, uploadMbps: 10, loadedLatencyIncreaseMs: 10).videoCalls == .limitedBandwidth)
         #expect(ConnectionSummary(downloadMbps: 10, uploadMbps: 2.5, loadedLatencyIncreaseMs: 10).videoCalls == .limitedBandwidth)
+        #expect(ConnectionSummary(downloadMbps: 1, uploadMbps: 1, loadedLatencyIncreaseMs: 100).videoCalls == .limitedBandwidth)
         #expect(ConnectionSummary(downloadMbps: 100, uploadMbps: 50, loadedLatencyIncreaseMs: 60).videoCalls == .mayStutterUnderLoad)
         #expect(ConnectionSummary(downloadMbps: 100, uploadMbps: 50, loadedLatencyIncreaseMs: 59.9).videoCalls == .smoothHD1080p)
     }
