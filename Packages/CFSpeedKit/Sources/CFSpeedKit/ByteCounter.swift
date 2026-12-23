@@ -14,6 +14,8 @@ import os
 final class ByteCounter: Sendable {
     private struct State {
         var total: UInt64 = 0
+        /// Bytes per sampling tick; the last entry is the tick still open.
+        var ticks: [UInt64] = [0]
         var errors: UInt64 = 0
         var lastRejectedStatus: Int?
         var accepted = 0
@@ -24,13 +26,41 @@ final class ByteCounter: Sendable {
 
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    func add(_ n: UInt64) {
-        state.withLock { $0.total &+= n }
+    /// Returns the index of the tick the bytes were counted in, so a caller
+    /// that may have to take them back can say where they went.
+    @discardableResult
+    func add(_ n: UInt64) -> Int {
+        state.withLock {
+            $0.total &+= n
+            $0.ticks[$0.ticks.count - 1] &+= n
+            return $0.ticks.count - 1
+        }
     }
 
-    /// Takes back bytes already counted for a request the server rejected.
-    func subtract(_ n: UInt64) {
-        state.withLock { $0.total = $0.total >= n ? $0.total - n : 0 }
+    /// Takes back bytes already counted for a request the server rejected,
+    /// from the ticks they were counted in as well as from the total.
+    /// Otherwise the refused bytes would stay in those ticks' samples and
+    /// raise the average.
+    func subtract(_ bytesByTick: [Int: UInt64]) {
+        state.withLock { state in
+            for (tick, n) in bytesByTick where state.ticks.indices.contains(tick) {
+                state.total -= min(n, state.total)
+                state.ticks[tick] -= min(n, state.ticks[tick])
+            }
+        }
+    }
+
+    /// Ends the current sampling tick, starts the next, and returns the total.
+    func closeTick() -> UInt64 {
+        state.withLock {
+            $0.ticks.append(0)
+            return $0.total
+        }
+    }
+
+    /// Bytes in each closed tick, without any since taken back.
+    var closedTicks: [UInt64] {
+        state.withLock { Array($0.ticks.dropLast()) }
     }
 
     func recordError() {
@@ -128,6 +158,8 @@ struct TransferOutcome: Sendable {
     var response: HTTPURLResponse?
     /// Upload body bytes this request added to the counter.
     var bytesSent: UInt64
+    /// `bytesSent` by the sampling tick each byte was counted in.
+    var bytesSentByTick: [Int: UInt64] = [:]
     /// Download body bytes this request added to the counter.
     var bytesReceived: UInt64 = 0
 
@@ -171,6 +203,7 @@ final class TransferDelegate: NSObject, URLSessionDataDelegate, Sendable {
         var response: HTTPURLResponse?
         var lastReportedSent: Int64 = 0
         var bytesSent: UInt64 = 0
+        var bytesSentByTick: [Int: UInt64] = [:]
         var bytesReceived: UInt64 = 0
         var discarded = 0
         var rejected = false
@@ -223,15 +256,13 @@ final class TransferDelegate: NSObject, URLSessionDataDelegate, Sendable {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
-        let delta = state.withLockUnchecked { state -> Int64 in
+        state.withLockUnchecked { state in
             let delta = totalBytesSent - state.lastReportedSent
-            guard delta > 0 else { return 0 }
+            guard delta > 0 else { return }
             state.lastReportedSent = totalBytesSent
             state.bytesSent += UInt64(delta)
-            return delta
+            state.bytesSentByTick[counter.add(UInt64(delta)), default: 0] += UInt64(delta)
         }
-        guard delta > 0 else { return }
-        counter.add(UInt64(delta))
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -243,10 +274,10 @@ final class TransferDelegate: NSObject, URLSessionDataDelegate, Sendable {
             if error == nil, case .upload(let bodyLength) = direction, state.response?.isSuccess == true, state.bytesSent < bodyLength {
                 let missing = bodyLength - state.bytesSent
                 state.bytesSent = bodyLength
-                counter.add(missing)
+                state.bytesSentByTick[counter.add(missing), default: 0] += missing
             }
             defer { state.continuation = nil }
-            return (state.continuation, TransferOutcome(response: state.response, bytesSent: state.bytesSent, bytesReceived: state.bytesReceived), state.rejected)
+            return (state.continuation, TransferOutcome(response: state.response, bytesSent: state.bytesSent, bytesSentByTick: state.bytesSentByTick, bytesReceived: state.bytesReceived), state.rejected)
         }
         // Our own `.cancel` of a rejected response surfaces as a cancellation
         // error; report the status instead so the worker can count it.

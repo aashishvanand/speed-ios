@@ -231,7 +231,7 @@ func runUploadPhase(
                 if let status = outcome.rejectedStatus {
                     // The server refused the body, so what we sent wasn't
                     // throughput. Take it back out of the total.
-                    counter.subtract(outcome.bytesSent)
+                    counter.subtract(outcome.bytesSentByTick)
                     counter.recordRejection(status: status)
                     try? await Task.sleep(for: .milliseconds(100))
                 } else if outcome.response == nil {
@@ -308,9 +308,9 @@ private func measureThroughput(
             }
             let now = clock.now
             let offset = (now - start).timeInterval
-            let bytes = counter.snapshot().total
             let elapsed = offset - lastOffset
             guard elapsed > 0 else { continue }
+            let bytes = counter.closeTick()
             let delta = bytes >= lastBytes ? bytes - lastBytes : 0
             let mbps = (Double(delta) * 8.0) / elapsed / 1_000_000.0
             samples.append(ThroughputSample(start: lastOffset, end: offset, mbps: mbps))
@@ -323,6 +323,12 @@ private func measureThroughput(
         }
         measuredSeconds = lastOffset
         group.cancelAll()
+    }
+
+    // The live samples can include bytes of uploads refused later. Rebuild
+    // each from what its tick holds now that those have been taken back.
+    for (i, bytes) in counter.closedTicks.enumerated() where samples.indices.contains(i) {
+        samples[i].mbps = Double(bytes) * 8.0 / (samples[i].end - samples[i].start) / 1_000_000.0
     }
 
     return PhaseOutcome(
