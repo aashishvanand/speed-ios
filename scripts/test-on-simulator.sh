@@ -6,6 +6,10 @@
 # model name, which changes between Xcode releases.
 set -eu
 
+if [ "$#" -ne 2 ]; then
+  echo "usage: $0 <platform> <device name prefix>" >&2
+  exit 2
+fi
 platform=$1
 device=$2
 cd "$(dirname "$0")/../Packages/CFSpeedKit"
@@ -22,9 +26,10 @@ print(ids[0])' "$platform" "$device")
 
 # Boot first: a simulator still booting freezes the first seconds of the test
 # run and trips the timing assertions. Shut it down after, so it doesn't slow
-# whatever runs next.
-xcrun simctl boot "$id" || true
-trap 'xcrun simctl shutdown "$id" || true' EXIT
+# whatever runs next, unless it was already running for someone else.
+if xcrun simctl boot "$id" 2>/dev/null; then
+  trap 'xcrun simctl shutdown "$id" || true' EXIT
+fi
 xcrun simctl bootstatus "$id" -b
 
 # One test at a time: the runner tests measure real elapsed time, and running
