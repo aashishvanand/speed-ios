@@ -430,6 +430,8 @@ public struct TestResult: Sendable, Equatable {
         uploadLoadedMedianMs: Double?
     ) -> Double? {
         let loadedMedians = [downloadLoadedMedianMs, uploadLoadedMedianMs].compactMap { $0 }
+        // `max` can turn a NaN into 0, which would grade a broken measurement A+.
+        guard idleMedianMs.isFinite, loadedMedians.allSatisfy(\.isFinite) else { return nil }
         return loadedMedians.max().map { max(0, $0 - idleMedianMs) }
     }
 

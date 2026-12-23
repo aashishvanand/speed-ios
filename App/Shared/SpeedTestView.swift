@@ -608,7 +608,7 @@ struct SpeedTestView: View {
         }
         .font(.subheadline)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabelAndValue(String(localized: "Bufferbloat"), "Grade \(grade.rawValue), plus \(SpeedFormat.milliseconds(increaseMs))")
+        .accessibilityLabelAndValue(String(localized: "Bufferbloat"), String(localized: "Grade \(grade.rawValue), plus \(SpeedFormat.milliseconds(increaseMs))"))
     }
 
     private func latencyRow(label: String, summary: LatencySummary?) -> some View {

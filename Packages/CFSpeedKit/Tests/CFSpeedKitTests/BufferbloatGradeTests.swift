@@ -51,6 +51,12 @@ struct BufferbloatGradeTests {
         #expect(result.bufferbloatGrade == nil)
     }
 
+    @Test func nonFiniteLatencyHasNoIncrease() {
+        #expect(TestResult.loadedLatencyIncreaseMs(idleMedianMs: .nan, downloadLoadedMedianMs: 20, uploadLoadedMedianMs: 30) == nil)
+        #expect(TestResult.loadedLatencyIncreaseMs(idleMedianMs: 10, downloadLoadedMedianMs: .nan, uploadLoadedMedianMs: 30) == nil)
+        #expect(TestResult.loadedLatencyIncreaseMs(idleMedianMs: 10, downloadLoadedMedianMs: nil, uploadLoadedMedianMs: .infinity) == nil)
+    }
+
     @Test func testResultUsesWorstLoadedPhase() {
         let result = TestResult(
             meta: NetworkMeta(),
