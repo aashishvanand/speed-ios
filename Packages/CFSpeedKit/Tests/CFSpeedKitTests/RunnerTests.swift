@@ -58,6 +58,38 @@ struct RunnerLifecycleTests {
         #expect(runner.latencyMs == 0 || !runner.isRunning)
     }
 
+    @Test("Cancelling a rerun brings back the previous result, marked as such")
+    func cancelRestoresPreviousResult() async throws {
+        let (runner, url) = makeRunner()
+        defer { StubServer.uninstall(url) }
+        runner.start()
+        #expect(await waitUntil { runner.phase == .finished })
+        #expect(!runner.isShowingPreviousResult)
+        let first = try #require(runner.result)
+        let samples = runner.downloadSamples
+
+        runner.start()
+        #expect(runner.result == nil)
+        #expect(await waitUntil { runner.phase == .download && !runner.downloadSamples.isEmpty })
+        runner.cancel()
+        #expect(runner.phase == .finished)
+        #expect(runner.result == first)
+        #expect(runner.meta == first.meta)
+        #expect(runner.downloadSamples == samples)
+        #expect(runner.isShowingPreviousResult)
+        // The cancelled run can't write over what was restored.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(runner.result == first)
+        #expect(runner.downloadSamples == samples)
+
+        // The next completed run is a new result again.
+        runner.start()
+        #expect(!runner.isShowingPreviousResult)
+        #expect(await waitUntil { runner.phase == .finished })
+        #expect(!runner.isShowingPreviousResult)
+        #expect(runner.result != first)
+    }
+
     @Test("Starting twice runs once, and the stale run can't clobber the new one")
     func startTwice() async throws {
         var server = StubServer()

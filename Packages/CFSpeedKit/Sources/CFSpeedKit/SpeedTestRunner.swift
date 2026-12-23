@@ -16,6 +16,10 @@ public final class SpeedTestRunner {
     public private(set) var uploadMbps: Double = 0
     public private(set) var latencyMs: Double = 0
     public private(set) var result: TestResult?
+    /// True when `.finished` was reached by cancelling a newer run, so
+    /// `result` is the earlier one shown again rather than a new measurement
+    /// to save or announce.
+    public private(set) var isShowingPreviousResult = false
 
     /// Instantaneous Mbps samples (one per `sampleInterval` tick) for the
     /// currently running or most recently completed phase — used to draw the
@@ -76,6 +80,20 @@ public final class SpeedTestRunner {
     @ObservationIgnored private var headerMeta = NetworkMeta()
     @ObservationIgnored private var locations: [ColoLocation] = []
 
+    /// What the screen showed for the last finished run, to go back to if the
+    /// run that replaced it is cancelled.
+    private struct FinishedRun {
+        var result: TestResult
+        var downloadMbps: Double
+        var uploadMbps: Double
+        var latencyMs: Double
+        var downloadSamples: [Double]
+        var uploadSamples: [Double]
+        var downloadLatencySamples: [Double]
+        var uploadLatencySamples: [Double]
+    }
+    @ObservationIgnored private var lastFinishedRun: FinishedRun?
+
     /// /locations is a static list of every colo; fetch it once per process.
     private static var cachedLocations: [ColoLocation]?
 
@@ -96,8 +114,21 @@ public final class SpeedTestRunner {
     }
 
     public func start() {
-        cancel()
+        if phase == .finished, let result {
+            lastFinishedRun = FinishedRun(
+                result: result,
+                downloadMbps: downloadMbps,
+                uploadMbps: uploadMbps,
+                latencyMs: latencyMs,
+                downloadSamples: downloadSamples,
+                uploadSamples: uploadSamples,
+                downloadLatencySamples: downloadLatencySamples,
+                uploadLatencySamples: uploadLatencySamples
+            )
+        }
+        stopTasks()
         result = nil
+        isShowingPreviousResult = false
         meta = NetworkMeta()
         fetchedMeta = NetworkMeta()
         headerMeta = NetworkMeta()
@@ -115,8 +146,30 @@ public final class SpeedTestRunner {
         runTask = Task { await run(id: id) }
     }
 
-    /// Stops the current run immediately and returns to `.idle`.
+    /// Stops the current run immediately and shows the last finished run
+    /// again, or returns to `.idle` if there isn't one.
     public func cancel() {
+        stopTasks()
+        guard isRunning else { return }
+        guard let last = lastFinishedRun else {
+            phase = .idle
+            return
+        }
+        result = last.result
+        meta = last.result.meta
+        downloadMbps = last.downloadMbps
+        uploadMbps = last.uploadMbps
+        latencyMs = last.latencyMs
+        downloadSamples = last.downloadSamples
+        uploadSamples = last.uploadSamples
+        downloadLatencySamples = last.downloadLatencySamples
+        uploadLatencySamples = last.uploadLatencySamples
+        isShowingPreviousResult = true
+        phase = .finished
+    }
+
+    /// Ends the current run's work and makes its ID stale.
+    private func stopTasks() {
         currentRunID += 1
         runTask?.cancel()
         metadataTask?.cancel()
@@ -126,7 +179,6 @@ public final class SpeedTestRunner {
         metadataTask = nil
         locationsTask = nil
         eventTask = nil
-        if isRunning { phase = .idle }
     }
 
     #if DEBUG
@@ -134,8 +186,9 @@ public final class SpeedTestRunner {
     /// network traffic, so App Store screenshots show representative numbers
     /// and no real IP address. Compiled out of release builds.
     public func showDemoState(phase: TestPhase, result: TestResult?, downloadSamples: [Double], uploadSamples: [Double], latencyMs: Double, downloadLatencySamples: [Double] = [], uploadLatencySamples: [Double] = []) {
-        cancel()
+        stopTasks()
         self.result = result
+        self.isShowingPreviousResult = false
         self.meta = result?.meta ?? NetworkMeta()
         self.downloadSamples = downloadSamples
         self.uploadSamples = uploadSamples
