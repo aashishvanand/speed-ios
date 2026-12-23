@@ -171,8 +171,6 @@ xcodebuild -exportLocalizations -project CFSpeed.xcodeproj \
   tests before archiving.
   A direct `git push origin dev:testflight` is rejected after the first
   merge, because `testflight` then has merge commits that `dev` lacks.
-- `website`: the privacy, terms and support pages, deployed as a Cloudflare
-  Worker.
 
 Xcode Cloud doesn't run XcodeGen itself, so `ci_scripts/ci_post_clone.sh`
 generates `CFSpeed.xcodeproj` before it builds, with a pinned XcodeGen release
@@ -187,8 +185,8 @@ TestFlight upload and add an entry to [CHANGELOG.md](CHANGELOG.md).
 The app has no analytics, no tracking and no account. Measurement traffic goes
 only to speed.cloudflare.com; the server map is drawn by Apple Maps. Test
 history stays on the device. See the [privacy policy](https://speed-ios-website.aashishvanand.workers.dev/privacy)
-and [terms of use](https://speed-ios-website.aashishvanand.workers.dev/terms). The site's
-source is on the [`website`](../../tree/website) branch, deployed as a Cloudflare Worker.
+and [terms of use](https://speed-ios-website.aashishvanand.workers.dev/terms). The site is
+a Cloudflare Worker, and its source is in the private `speed-website` repository.
 
 ## Publishing
 
