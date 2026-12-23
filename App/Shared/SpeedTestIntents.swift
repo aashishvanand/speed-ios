@@ -79,10 +79,13 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
 }
 
 struct SpeedTestMeasurementQuery: EntityQuery {
+    @MainActor
     func entities(for identifiers: [String]) async throws -> [SpeedTestMeasurement] {
-        let all = try await suggestedEntities()
+        // Every kept entry, not just the suggested ones: a shortcut can hold
+        // on to an older result. History is capped, so this stays small.
+        let entries = try HistoryStore.container.mainContext.fetch(FetchDescriptor<TestHistoryEntry>())
         let wanted = Set(identifiers)
-        return all.filter { wanted.contains($0.id) }
+        return entries.map(SpeedTestMeasurement.init(entry:)).filter { wanted.contains($0.id) }
     }
 
     @MainActor
@@ -98,6 +101,7 @@ struct SpeedTestMeasurementQuery: EntityQuery {
 /// and messages shown inside the app.
 enum SpeedTestIntentError: Error, CustomLocalizedStringResourceConvertible {
     case failure(TestFailure)
+    case privacyNoticeUnread
     case meteredNetwork
     case noHistory
     case cancelled
@@ -106,6 +110,8 @@ enum SpeedTestIntentError: Error, CustomLocalizedStringResourceConvertible {
         switch self {
         case .failure(let failure):
             return "\(failure.title). \(failure.message)"
+        case .privacyNoticeUnread:
+            return "Open Edge Speed and run a test once first. A test shares your IP address with Cloudflare, and the app explains that before the first one."
         case .meteredNetwork:
             return "Metered network. Turn on Allow on Cellular to run a speed test on this connection."
         case .noHistory:
@@ -127,6 +133,12 @@ struct RunSpeedTestIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<SpeedTestMeasurement> & ProvidesDialog {
+        // The privacy notice comes before the first test however it starts.
+        // Same key as `SpeedTestView.acknowledgedPrivacy`.
+        guard UserDefaults.standard.bool(forKey: "acknowledgedSpeedTestPrivacy") else {
+            throw SpeedTestIntentError.privacyNoticeUnread
+        }
+
         let connectivity = ConnectivityMonitor()
         // Wait briefly for NWPathMonitor's initial update so the metered/offline
         // flags are real instead of placeholders.
@@ -140,7 +152,9 @@ struct RunSpeedTestIntent: AppIntent {
         if connectivity.hasResolvedPath && !connectivity.isOnline {
             throw SpeedTestIntentError.failure(.offline)
         }
-        if !allowOnCellular && connectivity.hasResolvedPath && (connectivity.isExpensive || connectivity.isConstrained) {
+        // Also refuses while the path is still unknown: better no test than
+        // a surprise gigabyte on cellular.
+        if !allowOnCellular && !connectivity.allowsAutomaticTest {
             throw SpeedTestIntentError.meteredNetwork
         }
 
@@ -168,15 +182,7 @@ struct RunSpeedTestIntent: AppIntent {
             guard let result = runner.result else {
                 throw SpeedTestIntentError.failure(.interrupted)
             }
-            let entry = TestHistoryEntry(
-                date: result.date,
-                downloadMbps: result.download.p90Mbps,
-                uploadMbps: result.upload.p90Mbps,
-                pingMs: result.idleLatency.medianMs,
-                jitterMs: result.idleLatency.jitterMs,
-                ispName: result.meta.ispName,
-                connectionType: connectivity.connectionType
-            )
+            let entry = TestHistoryEntry(result: result, connectionType: connectivity.connectionType)
             HistoryStore.record(entry, in: HistoryStore.container.mainContext)
             let measurement = SpeedTestMeasurement(result: result, connectionType: connectivity.connectionType)
             let dialog = IntentDialog("Download \(SpeedFormat.text(measurement.downloadMbps)), upload \(SpeedFormat.text(measurement.uploadMbps)), latency \(SpeedFormat.milliseconds(measurement.latencyMs)).")

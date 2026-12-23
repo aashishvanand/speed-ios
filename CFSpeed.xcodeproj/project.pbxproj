@@ -24,6 +24,7 @@
 		60516832D35C2F433EA542E2 /* ScreenshotDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 821B4EEAE2E7A3D68B7E33D7 /* ScreenshotDemo.swift */; };
 		6689D3A2F86888A184CD93E3 /* TVRemoteUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B2EF32E2D249AC5C6DD425 /* TVRemoteUITests.swift */; };
 		67FD2E4B825B9DE97DC77BC7 /* ScreenshotDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 821B4EEAE2E7A3D68B7E33D7 /* ScreenshotDemo.swift */; };
+		6CE6F7EA683D57B1208EEBF1 /* SpeedTestIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8075932E2768E61D54C98404 /* SpeedTestIntents.swift */; };
 		71C9E82DBC8953658F69CE24 /* CFSpeedTVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16F890A89FF77612EC5B021C /* CFSpeedTVApp.swift */; };
 		7923356108BECD0E60B7E19D /* ShareResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0977D7BAD3DD077DAB8F493 /* ShareResultCard.swift */; };
 		7935C45903B2E09F409E34C0 /* QualityGradeColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406DB2AE2F095D7584CCCD9D /* QualityGradeColor.swift */; };
@@ -37,7 +38,9 @@
 		A1E6CA79753E478458E8A34C /* ShareResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0977D7BAD3DD077DAB8F493 /* ShareResultCard.swift */; };
 		A73343BD48391F4326F54B8D /* CFSpeedKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3F9CBD908118ACF1AF9CA51A /* CFSpeedKit */; };
 		B6AFEC092A84371CC77A6890 /* CFSpeedKit in Frameworks */ = {isa = PBXBuildFile; productRef = 8DBE1112C131A97A8DEB1DC3 /* CFSpeedKit */; };
+		B7A48ED8A4E32C2FE8958FF8 /* SpeedTestIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8075932E2768E61D54C98404 /* SpeedTestIntents.swift */; };
 		B8A4273AA977DE11983082B3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1FFD35E5744D7122C59A7F /* HistoryView.swift */; };
+		C21CFFA79D4D9EF9E43E995C /* SpeedTestIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8075932E2768E61D54C98404 /* SpeedTestIntents.swift */; };
 		C7DDDC379A36C7927A10C3D8 /* AccessibilityLabelValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAB20B4E47182E4783A58B3E /* AccessibilityLabelValue.swift */; };
 		C7F24DF74C4E61223A2452B2 /* SpeedTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9ECE49A4E282D490465D5F9 /* SpeedTestView.swift */; };
 		D252469FBECFDFF37392CA72 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E89D71A8D9EF678DFC6ABDD7 /* Localizable.xcstrings */; };
@@ -85,6 +88,7 @@
 		7400C5141C96C7A553205A18 /* CFSpeedTVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CFSpeedTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A87AC335335B3914131F477 /* CFSpeedApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFSpeedApp.swift; sourceTree = "<group>"; };
 		7B1FFD35E5744D7122C59A7F /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		8075932E2768E61D54C98404 /* SpeedTestIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedTestIntents.swift; sourceTree = "<group>"; };
 		821B4EEAE2E7A3D68B7E33D7 /* ScreenshotDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotDemo.swift; sourceTree = "<group>"; };
 		8F0762BC35DC4F68E1BE1108 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		943537C74065BB776F0A445E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -167,6 +171,7 @@
 				406DB2AE2F095D7584CCCD9D /* QualityGradeColor.swift */,
 				821B4EEAE2E7A3D68B7E33D7 /* ScreenshotDemo.swift */,
 				E0977D7BAD3DD077DAB8F493 /* ShareResultCard.swift */,
+				8075932E2768E61D54C98404 /* SpeedTestIntents.swift */,
 				C9ECE49A4E282D490465D5F9 /* SpeedTestView.swift */,
 			);
 			path = Shared;
@@ -484,6 +489,7 @@
 				F0E998B29578D7DDAABAA15E /* QualityGradeColor.swift in Sources */,
 				67FD2E4B825B9DE97DC77BC7 /* ScreenshotDemo.swift in Sources */,
 				7923356108BECD0E60B7E19D /* ShareResultCard.swift in Sources */,
+				6CE6F7EA683D57B1208EEBF1 /* SpeedTestIntents.swift in Sources */,
 				0AA8ADB0DE1488A4BC95A3D3 /* SpeedTestView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -498,6 +504,7 @@
 				7935C45903B2E09F409E34C0 /* QualityGradeColor.swift in Sources */,
 				1FA22B751853E3757ECD1826 /* ScreenshotDemo.swift in Sources */,
 				4AF522CE354B11271A6A9A11 /* ShareResultCard.swift in Sources */,
+				C21CFFA79D4D9EF9E43E995C /* SpeedTestIntents.swift in Sources */,
 				52261CA1C2495ABE300EE30D /* SpeedTestView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -520,6 +527,7 @@
 				25075CD3AD750E6C26ABE914 /* QualityGradeColor.swift in Sources */,
 				60516832D35C2F433EA542E2 /* ScreenshotDemo.swift in Sources */,
 				A1E6CA79753E478458E8A34C /* ShareResultCard.swift in Sources */,
+				B7A48ED8A4E32C2FE8958FF8 /* SpeedTestIntents.swift in Sources */,
 				C7F24DF74C4E61223A2452B2 /* SpeedTestView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
