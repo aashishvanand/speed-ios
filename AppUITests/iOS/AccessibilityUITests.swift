@@ -12,9 +12,9 @@ final class AccessibilityUITests: XCTestCase {
     }
 
     /// Launches into a demo scene and waits for the demo state to apply.
-    private func launch(_ scene: String, typeSize: String? = nil) -> XCUIApplication {
+    private func launch(_ scene: String, typeSize: String? = nil, extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", scene]
+        app.launchArguments = ["-demo", scene] + extraArguments
         if let typeSize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", typeSize]
         }
@@ -57,6 +57,31 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Test Again"].exists)
         XCTAssertTrue(app.buttons["History"].exists)
         XCTAssertTrue(app.buttons["Options"].exists)
+    }
+
+    /// Speeds from a light or single connection test have to be read
+    /// differently, so both say what they are, on the result and in History.
+    func testOtherTestTypesAreLabelled() {
+        var app = launch("result", extraArguments: ["-demoMode", "light"])
+        XCTAssertTrue(app.staticTexts["Light test · Fast connections may read lower"].exists)
+        app = launch("result", extraArguments: ["-demoMode", "single_connection"])
+        XCTAssertTrue(app.staticTexts["Single connection · Speed of one download or stream"].exists)
+
+        app = launch("history", extraArguments: ["-demoMode", "light"])
+        let labelled = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Light test'"))
+        XCTAssertTrue(labelled.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(labelled.count, 1)
+    }
+
+    func testOptionsOfferEveryTestType() {
+        let app = launch("result", extraArguments: ["-testMode", "full"])
+        app.buttons["Options"].tap()
+        let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Test Type'")).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        for name in ["Full", "Light (up to 25 MB each way)", "Single Connection"] {
+            XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5), name)
+        }
     }
 
     func testMapIsInvisibleToAccessibility() {

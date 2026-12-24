@@ -13,6 +13,7 @@ import UIKit
 struct ShareCardData: Identifiable, Sendable {
     let id = UUID()
     let date: Date
+    let mode: TestMode
     let downloadMbps: Double
     let uploadMbps: Double
     let idleLatencyMs: Double
@@ -24,6 +25,7 @@ struct ShareCardData: Identifiable, Sendable {
 
     init(result: TestResult) {
         self.date = result.date
+        self.mode = result.mode
         self.downloadMbps = result.downloadMbps
         self.uploadMbps = result.uploadMbps
         self.idleLatencyMs = result.idleLatency.medianMs
@@ -36,6 +38,7 @@ struct ShareCardData: Identifiable, Sendable {
 
     init(entry: TestHistoryEntry) {
         self.date = entry.date
+        self.mode = entry.testMode
         self.downloadMbps = entry.downloadMbps
         self.uploadMbps = entry.uploadMbps
         self.idleLatencyMs = entry.pingMs
@@ -217,6 +220,9 @@ private struct ShareResultCard: View {
             }
 
             VStack(spacing: 8) {
+                if data.mode != .full {
+                    detailRow(label: "Test Type", value: data.mode.displayName)
+                }
                 detailRow(label: "Idle Latency", value: SpeedFormat.milliseconds(data.idleLatencyMs, fractionDigits: 1))
                 if let dlLoaded = data.downloadLoadedLatencyMs {
                     detailRow(label: "Loaded (Download)", value: SpeedFormat.milliseconds(dlLoaded, fractionDigits: 1))

@@ -203,6 +203,12 @@ struct HistoryView: View {
                 VStack(alignment: .leading, spacing: 4) { metrics(entry, fixed: false) }
             }
 
+            if entry.testMode != .full {
+                Text(testTypeText(entry.testMode))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+
             if let isp = entry.ispName, !isp.isEmpty {
                 Text(isp)
                     .font(.caption)
@@ -375,6 +381,13 @@ private struct HistoryDetailView: View {
                     }
                 }
             }
+            Section {
+                LabeledContent("Test Type", value: entry.testMode.displayName)
+            } footer: {
+                if entry.testMode == .light {
+                    Text("A light test uses little data, so fast connections may read lower.")
+                }
+            }
             Section("Network") {
                 LabeledContent("Connection", value: entry.connectionType.displayName)
                 if let server = serverLocationText {
@@ -465,6 +478,15 @@ private struct HistoryDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// Names a test that isn't a full one, wherever its speeds are shown.
+func testTypeText(_ mode: TestMode) -> String {
+    switch mode {
+    case .full: return String(localized: "Full test")
+    case .light: return String(localized: "Light test")
+    case .singleConnection: return String(localized: "Single connection")
     }
 }
 

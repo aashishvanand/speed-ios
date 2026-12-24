@@ -7,7 +7,7 @@ import Foundation
 /// formula is neutralized first: ISP names come from Cloudflare's `/meta`,
 /// and a value like `=HYPERLINK(…)` must open as text, not run.
 public enum HistoryCSV {
-    public static let header = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp,download_loaded_latency_ms,upload_loaded_latency_ms,colo,city,bytes_transferred,video_streaming,online_gaming,video_chatting"
+    public static let header = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp,download_loaded_latency_ms,upload_loaded_latency_ms,colo,city,bytes_transferred,video_streaming,online_gaming,video_chatting,test_type"
 
     public static func csv(_ entries: [TestHistoryEntry]) -> String {
         csv(entries.map(Row.init))
@@ -31,6 +31,8 @@ public enum HistoryCSV {
         public var videoStreaming: String?
         public var onlineGaming: String?
         public var videoChatting: String?
+        /// `TestMode` raw value.
+        public var testType: String
 
         public init(
             date: Date,
@@ -47,7 +49,8 @@ public enum HistoryCSV {
             bytesTransferred: Int64? = nil,
             videoStreaming: String? = nil,
             onlineGaming: String? = nil,
-            videoChatting: String? = nil
+            videoChatting: String? = nil,
+            testType: String = TestMode.full.rawValue
         ) {
             self.date = date
             self.connection = connection
@@ -64,6 +67,7 @@ public enum HistoryCSV {
             self.videoStreaming = videoStreaming
             self.onlineGaming = onlineGaming
             self.videoChatting = videoChatting
+            self.testType = testType
         }
 
         init(_ entry: TestHistoryEntry) {
@@ -83,7 +87,8 @@ public enum HistoryCSV {
                 bytesTransferred: entry.bytesTransferred,
                 videoStreaming: quality?.videoStreaming.rawValue,
                 onlineGaming: quality?.onlineGaming.rawValue,
-                videoChatting: quality?.videoChatting.rawValue
+                videoChatting: quality?.videoChatting.rawValue,
+                testType: entry.testMode.rawValue
             )
         }
     }
@@ -109,6 +114,7 @@ public enum HistoryCSV {
                 text(row.videoStreaming ?? ""),
                 text(row.onlineGaming ?? ""),
                 text(row.videoChatting ?? ""),
+                text(row.testType),
             ]
             lines.append(fields.map(escape).joined(separator: ","))
         }

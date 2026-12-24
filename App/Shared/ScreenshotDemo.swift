@@ -17,6 +17,12 @@ enum ScreenshotDemo {
     static let scene: Scene? = nil
     #endif
 
+    #if DEBUG
+    /// `-demoMode light` or `-demoMode single_connection` labels the made-up
+    /// result, and its row in History, as that kind of test.
+    static let mode = UserDefaults.standard.string(forKey: "demoMode").flatMap(TestMode.init(rawValue:)) ?? .full
+    #endif
+
     static var isActive: Bool { scene != nil }
 
     /// The container the app should use: the real store, or a throwaway one
@@ -59,7 +65,8 @@ enum ScreenshotDemo {
                 uploadLoadedLatencyMs: ping + 16.2,
                 colo: "SJC",
                 city: "San Jose",
-                bytesTransferred: Int64((down + up) * 1_000_000)
+                bytesTransferred: Int64((down + up) * 1_000_000),
+                testMode: offset == rows[0].0 ? mode : .full
             ))
         }
         try? context.save()
@@ -82,6 +89,7 @@ enum ScreenshotDemo {
     /// Addresses and AS numbers come from the ranges reserved for
     /// documentation (RFC 5737, RFC 5398), so nothing real appears.
     private static let result = TestResult(
+        mode: mode,
         meta: NetworkMeta(
             clientIP: "203.0.113.42",
             colo: "SJC",

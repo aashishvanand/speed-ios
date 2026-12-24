@@ -402,6 +402,8 @@ public enum BufferbloatGrade: String, Sendable, Equatable, CaseIterable {
 public struct TestResult: Sendable, Equatable {
     /// When the run finished.
     public var date: Date
+    /// How the run used the link, which its speeds have to be read against.
+    public var mode: TestMode
     public var meta: NetworkMeta
     public var idleLatency: LatencySummary
     public var download: ThroughputSummary
@@ -453,8 +455,9 @@ public struct TestResult: Sendable, Equatable {
         return loadedMedians.max().map { max(0, $0 - idleMedianMs) }
     }
 
-    public init(date: Date = .now, meta: NetworkMeta, idleLatency: LatencySummary, download: ThroughputSummary, downloadLoadedLatency: LatencySummary?, upload: ThroughputSummary, uploadLoadedLatency: LatencySummary?) {
+    public init(date: Date = .now, mode: TestMode = .full, meta: NetworkMeta, idleLatency: LatencySummary, download: ThroughputSummary, downloadLoadedLatency: LatencySummary?, upload: ThroughputSummary, uploadLoadedLatency: LatencySummary?) {
         self.date = date
+        self.mode = mode
         self.meta = meta
         self.idleLatency = idleLatency
         self.download = download
@@ -501,6 +504,9 @@ public struct SpeedTestConfig: Sendable {
     public var idleLatencyProbeCount: Int
     /// How often throughput is sampled; also the live graph's tick rate.
     public var sampleInterval: TimeInterval
+    /// The most body bytes each throughput phase may move, or `nil` for no
+    /// limit. A phase that reaches it ends early.
+    public var maxBytesPerPhase: Int?
 
     public static let `default` = SpeedTestConfig(
         baseURL: URL(string: "https://speed.cloudflare.com")!, // static literal, cannot fail
@@ -513,7 +519,7 @@ public struct SpeedTestConfig: Sendable {
         sampleInterval: 0.2
     )
 
-    public init(baseURL: URL, concurrency: Int, downloadDuration: TimeInterval, uploadDuration: TimeInterval, downloadBytesPerRequest: Int, uploadBytesPerRequest: Int, idleLatencyProbeCount: Int, sampleInterval: TimeInterval) {
+    public init(baseURL: URL, concurrency: Int, downloadDuration: TimeInterval, uploadDuration: TimeInterval, downloadBytesPerRequest: Int, uploadBytesPerRequest: Int, idleLatencyProbeCount: Int, sampleInterval: TimeInterval, maxBytesPerPhase: Int? = nil) {
         self.baseURL = baseURL
         self.concurrency = concurrency
         self.downloadDuration = downloadDuration
@@ -522,6 +528,7 @@ public struct SpeedTestConfig: Sendable {
         self.uploadBytesPerRequest = uploadBytesPerRequest
         self.idleLatencyProbeCount = idleLatencyProbeCount
         self.sampleInterval = sampleInterval
+        self.maxBytesPerPhase = maxBytesPerPhase
     }
 
     /// Most throughput workers a run will use. Leaves room under the client's
@@ -554,6 +561,7 @@ public struct SpeedTestConfig: Sendable {
         copy.downloadBytesPerRequest = min(max(downloadBytesPerRequest, 1), Self.maxDownloadBytesPerRequest)
         copy.uploadBytesPerRequest = min(max(uploadBytesPerRequest, 1), Self.maxUploadBytesPerRequest)
         copy.idleLatencyProbeCount = min(max(idleLatencyProbeCount, 1), 50)
+        copy.maxBytesPerPhase = maxBytesPerPhase.map { max($0, 1) }
         return copy
     }
 }

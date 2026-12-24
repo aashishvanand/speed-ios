@@ -1,6 +1,34 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    ", download loaded latency %@ milliseconds" : {
+
+    },
+    ", upload loaded latency %@ milliseconds" : {
+
+    },
+    "%@" : {
+
+    },
+    "%@ average" : {
+
+    },
+    "%@ avg" : {
+
+    },
+    "%@ jitter" : {
+
+    },
+    "%@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. %2$@"
+          }
+        }
+      }
+    },
     "%lld results deleted" : {
       "localizations" : {
         "en" : {
@@ -23,13 +51,37 @@
         }
       }
     },
+    "~%@ RPM est." : {
+
+    },
+    "0–%@" : {
+
+    },
     "90th percentile" : {
 
     },
-    "A full test moves as much data as this link can carry for about 16 seconds — up to around 1 GB each way on a very fast connection, far less at typical cellular speeds." : {
+    "A full test can use a lot of data: about 1 GB each way at 1 Gbps, and more on faster connections. To use less, choose Light under Options → Test Type." : {
+
+    },
+    "A light test uses at most %@ each way." : {
+
+    },
+    "A light test uses at most %@ each way. Other tests move as much data as this link can carry for about 16 seconds: about 1 GB each way at 1 Gbps, far less at typical cellular speeds." : {
+
+    },
+    "A light test uses little data, so fast connections may read lower." : {
+
+    },
+    "Allow on Cellular" : {
+
+    },
+    "Allow running on cellular, hotspot, or Low Data Mode connections." : {
 
     },
     "Below the speed needed for HD streaming." : {
+
+    },
+    "Bufferbloat" : {
 
     },
     "Cancel" : {
@@ -38,7 +90,25 @@
     "Clear All" : {
 
     },
+    "Clear Plan Speed" : {
+
+    },
+    "Cloudflare Privacy Policy" : {
+
+    },
+    "Cloudflare uses it to estimate your country and city and to identify your internet provider's network (ASN). Cloudflare says it truncates the address it receives, and shares only anonymized measurements, never your IP address, with its measurement partners." : {
+
+    },
+    "Cloudflare's privacy policy: cloudflare.com/privacypolicy" : {
+
+    },
     "Connection" : {
+
+    },
+    "Continue" : {
+
+    },
+    "Data Used" : {
 
     },
     "Date" : {
@@ -75,13 +145,44 @@
     "Done" : {
 
     },
+    "Download" : {
+
+    },
+    "Download (Mbps)" : {
+
+    },
+    "Download %@, upload %@, latency %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Download %1$@, upload %2$@, latency %3$@."
+          }
+        }
+      }
+    },
+    "During download" : {
+
+    },
+    "During upload" : {
+
+    },
     "Edge Speed" : {
 
     },
     "Edge Speed is an independent app. It isn't affiliated with or endorsed by Cloudflare. Tests run against speed.cloudflare.com, which receives your IP address and the measurements." : {
 
     },
-    "Enough for 1080p HD streaming." : {
+    "Edge Speed itself collects nothing: your results stay on this device. Edge Speed isn't affiliated with Cloudflare." : {
+
+    },
+    "Edge Speed measures your connection against Cloudflare's speed test servers. When you run a test, your IP address is shared with Cloudflare and processed under Cloudflare's privacy policy." : {
+
+    },
+    "Edge Speed Privacy Policy" : {
+
+    },
+    "Edge Speed's privacy policy: speed-ios-website.aashishvanand.workers.dev/privacy" : {
 
     },
     "Enough for 4K streaming on %lld screens." : {
@@ -96,7 +197,38 @@
     "Enough for 720p HD streaming." : {
 
     },
+    "Enough for 1080p HD streaming." : {
+
+    },
+    "estimated %lld round trips per minute" : {
+
+    },
     "Export" : {
+
+    },
+    "Full" : {
+
+    },
+    "Full test" : {
+
+    },
+    "Full Test" : {
+
+    },
+    "Get Last Result" : {
+
+    },
+    "Grade %@, plus %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Grade %1$@, plus %2$@"
+          }
+        }
+      }
+    },
+    "Hidden" : {
 
     },
     "Hides the address" : {
@@ -105,16 +237,56 @@
     "History" : {
 
     },
+    "Include ISP" : {
+
+    },
     "Jitter" : {
+
+    },
+    "Jitter (ms)" : {
+
+    },
+    "Last result: download %@, upload %@, latency %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Last result: download %1$@, upload %2$@, latency %3$@."
+          }
+        }
+      }
+    },
+    "Latency (ms)" : {
+
+    },
+    "Light (up to %@ each way)" : {
+
+    },
+    "Light test" : {
+
+    },
+    "Light Test" : {
+
+    },
+    "Light test · Fast connections may read lower" : {
 
     },
     "Measurements" : {
 
     },
+    "Metered network. Turn on Allow on Cellular to run a speed test on this connection." : {
+
+    },
     "Network" : {
 
     },
+    "Network Quality" : {
+
+    },
     "No Results Yet" : {
+
+    },
+    "No saved speed test results yet." : {
 
     },
     "Not affiliated with Cloudflare" : {
@@ -123,10 +295,31 @@
     "Not measured" : {
 
     },
+    "Not Now" : {
+
+    },
+    "Online Gaming" : {
+
+    },
     "Only your latest %lld results are kept. Older ones are removed automatically." : {
 
     },
+    "Open Edge Speed and run a test once first. A test shares your IP address with Cloudflare, and the app explains that before the first one." : {
+
+    },
+    "Optional. Stored on this device only. Enter 1000 for 1 Gbps, or leave blank to hide plan comparisons." : {
+
+    },
     "Options" : {
+
+    },
+    "Plan Speed" : {
+
+    },
+    "Plan Speed…" : {
+
+    },
+    "Privacy and Speed Test" : {
 
     },
     "Privacy Policy" : {
@@ -135,25 +328,92 @@
     "Privacy policy: %@" : {
 
     },
+    "Quality grades" : {
+
+    },
     "Result" : {
+
+    },
+    "Result deleted. Undo is available." : {
+
+    },
+    "Returns the most recent saved speed test result without running a test." : {
+
+    },
+    "RPM is an estimate from loaded latency (60,000 ÷ ms); a full responsiveness test measures it differently." : {
 
     },
     "Run a speed test to see your history here." : {
 
     },
+    "Run Speed Test" : {
+
+    },
+    "Runs an Edge Speed test and saves the result to History." : {
+
+    },
+    "Save" : {
+
+    },
+    "Server" : {
+
+    },
+    "Share" : {
+
+    },
+    "Share Image" : {
+
+    },
+    "Share Result" : {
+
+    },
+    "Share result as image" : {
+
+    },
+    "Share result image" : {
+
+    },
     "Shows the address" : {
 
     },
-    "Smooth 1080p HD video calls." : {
+    "Single connection" : {
+
+    },
+    "Single Connection" : {
+
+    },
+    "Single connection · Speed of one download or stream" : {
+
+    },
+    "Single Connection Test" : {
 
     },
     "Smooth 720p HD video calls." : {
 
     },
-    "Start Test" : {
+    "Smooth 1080p HD video calls." : {
+
+    },
+    "Speed test cancelled." : {
+
+    },
+    "Speed Test Result" : {
 
     },
     "Start Tests Automatically" : {
+
+    },
+    "Test complete. Download %@, upload %@, latency %@ milliseconds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Test complete. Download %1$@, upload %2$@, latency %3$@ milliseconds"
+          }
+        }
+      }
+    },
+    "Test Type" : {
 
     },
     "This can't be undone." : {
@@ -162,16 +422,37 @@
     "This network may be metered" : {
 
     },
+    "Turning on Smart Queue, SQM, or similar on your router usually helps. Some latency rise is normal on cellular." : {
+
+    },
+    "Undo" : {
+
+    },
+    "Upload" : {
+
+    },
+    "Upload (Mbps)" : {
+
+    },
     "Video calls may struggle at this bandwidth." : {
 
     },
     "Video calls may stutter while the connection is busy." : {
 
     },
+    "Video Chatting" : {
+
+    },
+    "Video Streaming" : {
+
+    },
     "Warn on Metered Networks" : {
 
     },
     "Your IP" : {
+
+    },
+    "Your Plan" : {
 
     }
   },

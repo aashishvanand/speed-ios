@@ -16,6 +16,8 @@ public final class SpeedTestRunner {
     public private(set) var uploadMbps: Double = 0
     public private(set) var latencyMs: Double = 0
     public private(set) var result: TestResult?
+    /// How the current run, or the one whose result is showing, uses the link.
+    public private(set) var mode: TestMode = .full
     /// True when `.finished` was reached by cancelling a newer run, so
     /// `result` is the earlier one shown again rather than a new measurement
     /// to save or announce.
@@ -113,7 +115,7 @@ public final class SpeedTestRunner {
         }
     }
 
-    public func start() {
+    public func start(mode: TestMode = .full) {
         if phase == .finished, let result {
             lastFinishedRun = FinishedRun(
                 result: result,
@@ -128,6 +130,7 @@ public final class SpeedTestRunner {
         }
         stopTasks()
         result = nil
+        self.mode = mode
         isShowingPreviousResult = false
         meta = NetworkMeta()
         fetchedMeta = NetworkMeta()
@@ -143,7 +146,7 @@ public final class SpeedTestRunner {
         // and a second tap sees a run in progress.
         phase = .connecting
         let id = currentRunID
-        runTask = Task { await run(id: id) }
+        runTask = Task { await run(id: id, mode: mode) }
     }
 
     /// Stops the current run immediately and shows the last finished run
@@ -156,6 +159,7 @@ public final class SpeedTestRunner {
             return
         }
         result = last.result
+        mode = last.result.mode
         meta = last.result.meta
         downloadMbps = last.downloadMbps
         uploadMbps = last.uploadMbps
@@ -188,6 +192,7 @@ public final class SpeedTestRunner {
     public func showDemoState(phase: TestPhase, result: TestResult?, downloadSamples: [Double], uploadSamples: [Double], latencyMs: Double, downloadLatencySamples: [Double] = [], uploadLatencySamples: [Double] = []) {
         stopTasks()
         self.result = result
+        self.mode = result?.mode ?? .full
         self.isShowingPreviousResult = false
         self.meta = result?.meta ?? NetworkMeta()
         self.downloadSamples = downloadSamples
@@ -217,9 +222,10 @@ public final class SpeedTestRunner {
         case headerMeta(NetworkMeta)
     }
 
-    private func run(id: Int) async {
+    private func run(id: Int, mode: TestMode) async {
         // Cancelled before it even started: touch nothing.
         guard isCurrent(id) else { return }
+        let config = config.applying(mode)
         let client = makeClient(config)
         defer { client.invalidate() }
         let lossWatch: LossWatch
@@ -279,12 +285,15 @@ public final class SpeedTestRunner {
         ) { mbps, _ in
             sink.yield(.download(mbps))
         }
-        async let downloadLoadedLatency = runLoadedLatencyProbes(client: client, duration: config.downloadDuration) { ms in
-            sink.yield(.downloadLatency(ms))
+        let downloadProbes = Task {
+            await runLoadedLatencyProbes(client: client, duration: config.downloadDuration) { ms in
+                sink.yield(.downloadLatency(ms))
+            }
         }
+        defer { downloadProbes.cancel() }
         // Checked before waiting for the loaded probes: a phase that lost
         // its connection stops early, and the probes would otherwise run on
-        // to the end of the phase. (Leaving scope cancels them.)
+        // to the end of the phase. (The `defer` cancels them.)
         let download = await downloadResult
         guard isCurrent(id) else { return }
 
@@ -296,16 +305,22 @@ public final class SpeedTestRunner {
             phase = .failed(failure)
             return
         }
-        let dlLatency = await downloadLoadedLatency
+        // The link is idle once the byte limit ends a phase early, so later
+        // probes wouldn't be loaded ones.
+        if download.reachedByteLimit { downloadProbes.cancel() }
+        let dlLatency = await downloadProbes.value
         guard isCurrent(id) else { return }
 
         phase = .upload
         async let uploadResult = runUploadPhase(client: client, config: config, lossWatch: lossWatch) { mbps, _ in
             sink.yield(.upload(mbps))
         }
-        async let uploadLoadedLatency = runLoadedLatencyProbes(client: client, duration: config.uploadDuration) { ms in
-            sink.yield(.uploadLatency(ms))
+        let uploadProbes = Task {
+            await runLoadedLatencyProbes(client: client, duration: config.uploadDuration) { ms in
+                sink.yield(.uploadLatency(ms))
+            }
         }
+        defer { uploadProbes.cancel() }
         let upload = await uploadResult
         guard isCurrent(id) else { return }
 
@@ -313,7 +328,8 @@ public final class SpeedTestRunner {
             phase = .failed(failure)
             return
         }
-        let ulLatency = await uploadLoadedLatency
+        if upload.reachedByteLimit { uploadProbes.cancel() }
+        let ulLatency = await uploadProbes.value
         guard isCurrent(id) else { return }
 
         // Publish with whatever metadata has landed. Anything still in flight
@@ -335,6 +351,7 @@ public final class SpeedTestRunner {
         guard isCurrent(id) else { return }
 
         result = TestResult(
+            mode: mode,
             meta: meta,
             idleLatency: idleLatency,
             download: download.summary,

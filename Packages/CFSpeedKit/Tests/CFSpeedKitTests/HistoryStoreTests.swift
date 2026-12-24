@@ -198,6 +198,40 @@ struct HistoryStoreTests {
         #expect(entries.first?.quality == nil)
     }
 
+    /// The version in the builds before test modes: its results were all full.
+    @Test func migratesAVersionThreeStore() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        do {
+            let v3 = Schema(versionedSchema: HistorySchemaV3.self)
+            let container = try ModelContainer(for: v3, configurations: ModelConfiguration(schema: v3, url: url, cloudKitDatabase: .none))
+            let context = ModelContext(container)
+            context.insert(HistorySchemaV3.TestHistoryEntry(
+                date: Date(timeIntervalSince1970: 1_000_000), downloadMbps: 250, uploadMbps: 50,
+                pingMs: 12, jitterMs: 2, ispName: "Legacy ISP", connectionType: .wifi,
+                downloadLoadedLatencyMs: 20, uploadLoadedLatencyMs: 30, colo: "SJC", city: "San Jose", bytesTransferred: 300
+            ))
+            try context.save()
+        }
+        let container = try HistoryStore.open(at: url)
+        let entries = try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>())
+        #expect(entries.count == 1)
+        #expect(entries.first?.downloadMbps == 250)
+        #expect(entries.first?.uploadLoadedLatencyMs == 30)
+        #expect(entries.first?.bytesTransferred == 300)
+        #expect(entries.first?.testMode == .full)
+    }
+
+    @Test(arguments: TestMode.allCases)
+    func keepsTheTestMode(mode: TestMode) throws {
+        let container = HistoryStore.previewContainer()
+        let added = TestHistoryEntry(downloadMbps: 1, uploadMbps: 1, pingMs: 1, jitterMs: 1, ispName: nil, connectionType: .wifi, testMode: mode)
+        #expect(added.copy().testMode == mode)
+        HistoryStore.record(added, in: container.mainContext)
+        let saved = try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>())
+        #expect(saved.first?.testMode == mode)
+    }
+
     @Test func storesFullResultDetails() throws {
         let container = HistoryStore.previewContainer()
         let context = container.mainContext
