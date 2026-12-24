@@ -349,7 +349,8 @@ struct LatencyDeadlineTests {
             let sampled = try #require(lastSample.withLock { $0 })
             tails.append((returned - sampled).timeInterval)
         }
-        #expect(tails.min()! < 0.08, "returned \(tails) s after the last samples")
+        let quickest = try #require(tails.min())
+        #expect(quickest < 0.08, "returned \(tails) s after the last samples")
     }
 
     @Test("Loaded probes end with their phase, even mid-probe")
