@@ -30,6 +30,11 @@ struct HistoryTrendsTests {
         ([100, 100, 200, 200], HistoryTrend.rising),
         ([200, 200, 100, 100], .falling),
         ([100, 104, 98, 105], .steady),
+        // Exactly 10% counts as a change, just under doesn't.
+        ([20, 20, 22, 22], .rising),
+        ([20, 20, 18, 18], .falling),
+        ([20, 20, 21.9, 21.9], .steady),
+        ([20, 20, 18.1, 18.1], .steady),
         // One outlier at the end doesn't make a trend.
         ([100, 100, 100, 100, 100, 900], .steady),
         ([0, 0, 0, 0], .steady),

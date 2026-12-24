@@ -27,8 +27,8 @@ store "What's New" text stays "First release."
 - **Single connection test.** Under Options → Test Type: measures what one
   download or video stream gets, rather than everything the link can carry.
 - **Results say which kind of test they came from**, on the result screen, in
-  History, on shared images, in Shortcuts and in a new `test_type` column at
-  the end of the CSV export.
+  History, on shared images, in Shortcuts and in a new `test_type` column in
+  the CSV export.
 - **The data warning is accurate on fast connections.** A full test uses about
   1 GB each way at 1 Gbps, and more above that; it used to say 1 GB at most.
 - **History shows a chart** of download and upload, or loaded latency, over

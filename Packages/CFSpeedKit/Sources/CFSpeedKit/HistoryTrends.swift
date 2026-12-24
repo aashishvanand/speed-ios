@@ -37,12 +37,11 @@ public enum HistoryTrend: Sendable {
         let half = values.count / 2
         let older = Self.median(values.prefix(half))
         let newer = Self.median(values.suffix(half))
-        if newer > older * 1.1 {
-            self = .rising
-        } else if newer < older * 0.9 {
-            self = .falling
-        } else {
+        // Multiplied up rather than by 1.1, which rounds: 20 * 1.1 > 22.
+        if newer == older || abs(newer - older) * 10 < older {
             self = .steady
+        } else {
+            self = newer > older ? .rising : .falling
         }
     }
 

@@ -185,6 +185,20 @@ final class AccessibilityUITests: XCTestCase {
         keepScreenshot(app, "Named row")
     }
 
+    /// Names are cut at 60 characters; the field shows what was kept.
+    func testATooLongNameShowsAsStored() {
+        let app = launch("history")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wi-Fi,'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(String(repeating: "x", count: 65) + "\n")
+        let stored = String(repeating: "x", count: 60)
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", stored)).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testHistoryAtTheLargestTypeSize() {
         let app = launch("history", typeSize: "UICTContentSizeCategoryAccessibilityXXXL")
         XCTAssertTrue(app.buttons["Filter, All Results"].waitForExistence(timeout: 10))

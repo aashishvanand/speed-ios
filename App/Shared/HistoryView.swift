@@ -151,10 +151,15 @@ struct HistoryView: View {
             #if !os(tvOS)
             // The rows themselves and their names, not their count: at the retention limit a
             // new result replaces the oldest and the count stays the same.
-            // Written when History is empty too, so that Clear All doesn't leave
-            // the cleared results behind in the file.
             .task(id: entries.map { ExportedRow(id: $0.persistentModelID, placeName: $0.placeName) }) {
-                exportURL = try? writeCSVFile(named: "Edge Speed History.csv", HistoryCSV.csv(entries))
+                guard !entries.isEmpty else {
+                    // Clear All shouldn't leave the results behind in a file.
+                    removeCSVFile(named: historyCSVName)
+                    removeCSVFile(named: resultCSVName)
+                    exportURL = nil
+                    return
+                }
+                exportURL = try? writeCSVFile(named: historyCSVName, HistoryCSV.csv(entries))
             }
             #endif
         }
@@ -461,6 +466,10 @@ struct HistoryView: View {
         }
         // The health banner says why a delete didn't save.
         guard deleted else { return }
+        #if !os(tvOS)
+        // It may be the one last exported on its own.
+        removeCSVFile(named: resultCSVName)
+        #endif
         AccessibilityNotification.Announcement(String(localized: "Result deleted. Undo is available.")).post()
     }
 
@@ -584,13 +593,19 @@ private struct HistoryDetailView: View {
             if !focused { saveName() }
         }
         .onDisappear(perform: saveName)
+        // Export doesn't take the focus away, so a name still being typed has
+        // to be saved for the file to include it.
+        .task(id: name) {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            HistoryStore.rename(entry, to: name, in: modelContext)
+        }
         .navigationTitle("Result")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         #if !os(tvOS)
         .task(id: entry.placeName) {
-            exportURL = try? writeCSVFile(named: "Edge Speed Result.csv", HistoryCSV.csv([entry]))
+            exportURL = try? writeCSVFile(named: resultCSVName, HistoryCSV.csv([entry]))
         }
         .sheet(item: $shareCardData) { data in
             ShareResultSheet(data: data)
@@ -615,7 +630,9 @@ private struct HistoryDetailView: View {
 
     /// If it can't be saved, History's banner says why.
     private func saveName() {
-        HistoryStore.rename(entry, to: name, in: modelContext)
+        guard HistoryStore.rename(entry, to: name, in: modelContext) else { return }
+        // What was kept: trimmed, and cut if it was too long.
+        name = entry.placeName ?? ""
     }
 
     private var serverLocationText: String? {
@@ -675,14 +692,27 @@ func testTypeText(_ mode: TestMode) -> String {
 
 // MARK: - CSV export
 
+private let historyCSVName = "Edge Speed History.csv"
+private let resultCSVName = "Edge Speed Result.csv"
+
+private func removeCSVFile(named filename: String) {
+    try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent(filename))
+}
+
 /// Writes `csv` to a temporary file and returns its URL, so `ShareLink` can
-/// hand the system a real `.csv` rather than raw text.
+/// hand the system a real `.csv` rather than raw text. If that fails, the
+/// earlier file goes too: it can hold results deleted since.
 private func writeCSVFile(named filename: String, _ csv: String) throws -> URL {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
     guard let data = csv.data(using: .utf8) else {
         throw CocoaError(.fileWriteUnknown)
     }
-    try data.write(to: url, options: .atomic)
+    do {
+        try data.write(to: url, options: .atomic)
+    } catch {
+        removeCSVFile(named: filename)
+        throw error
+    }
     return url
 }
 
