@@ -366,14 +366,9 @@ public enum HistoryStore {
     @MainActor
     @discardableResult
     public static func delete(_ entries: [TestHistoryEntry], in context: ModelContext) -> Bool {
-        for entry in entries { context.delete(entry) }
-        if save(context) { return true }
-        // Rolling back also drops results an earlier save couldn't write;
-        // keep those for the next save that works.
-        let unsaved = context.insertedModelsArray.compactMap { ($0 as? TestHistoryEntry)?.copy() }
-        context.rollback()
-        for entry in unsaved { context.insert(entry) }
-        return false
+        saveOrRollBack(context) {
+            for entry in entries { context.delete(entry) }
+        }
     }
 
     /// Puts back copies of deleted entries and reports whether that was
@@ -391,16 +386,33 @@ public enum HistoryStore {
         return false
     }
 
+    /// Deletes every entry and reports whether that was saved. If it wasn't,
+    /// the entries stay.
     @MainActor
-    public static func deleteAll(in context: ModelContext) {
-        do {
+    @discardableResult
+    public static func deleteAll(in context: ModelContext) -> Bool {
+        saveOrRollBack(context) {
             try context.delete(model: TestHistoryEntry.self)
-        } catch {
-            logger.error("Clearing history failed: \(error.localizedDescription, privacy: .public)")
-            HistoryHealth.shared.lastError = error.localizedDescription
-            return
         }
-        save(context)
+    }
+
+    /// Makes `change` and saves it, or puts the context back as it was.
+    @MainActor
+    private static func saveOrRollBack(_ context: ModelContext, _ change: () throws -> Void) -> Bool {
+        // Rolling back also drops results an earlier save couldn't write; keep
+        // those for the next save that works. Copied before the change, since
+        // deleting an unsaved entry discards it.
+        let unsaved = context.insertedModelsArray.compactMap { ($0 as? TestHistoryEntry)?.copy() }
+        do {
+            try change()
+            if save(context) { return true }
+        } catch {
+            logger.error("Changing history failed: \(error.localizedDescription, privacy: .public)")
+            HistoryHealth.shared.lastError = error.localizedDescription
+        }
+        context.rollback()
+        for entry in unsaved { context.insert(entry) }
+        return false
     }
 
     @MainActor

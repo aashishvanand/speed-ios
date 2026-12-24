@@ -119,9 +119,24 @@ struct HistoryStoreTests {
         #expect(!HistoryStore.delete([saved], in: context))
         #expect(try dates() == [entry(0).date, entry(1).date])
 
+        // The same for a row that was never saved.
+        let pending = try #require(try context.fetch(FetchDescriptor<TestHistoryEntry>()).first { $0.date == entry(1).date })
+        #expect(!HistoryStore.delete([saved, pending], in: context))
+        #expect(try dates() == [entry(0).date, entry(1).date])
+
+        #expect(!HistoryStore.deleteAll(in: context))
+        #expect(try dates() == [entry(0).date, entry(1).date])
+
         #expect(!HistoryStore.restore([entry(2)], in: context))
         #expect(try dates() == [entry(0).date, entry(1).date])
         #expect(HistoryHealth.shared.lastError != nil)
+    }
+
+    @Test func deleteAllEmptiesTheStore() throws {
+        let container = HistoryStore.previewContainer()
+        for i in 0..<3 { HistoryStore.record(entry(Double(i)), in: container.mainContext) }
+        #expect(HistoryStore.deleteAll(in: container.mainContext))
+        #expect(try count(ModelContext(container)) == 0)
     }
 
     private func temporaryStoreURL() throws -> URL {

@@ -331,8 +331,8 @@ struct HistoryView: View {
     }
 
     private func clearAll() {
-        undoableEntries = []
-        HistoryStore.deleteAll(in: modelContext)
+        // If the clear can't be saved, earlier deletes can still be undone.
+        if HistoryStore.deleteAll(in: modelContext) { undoableEntries = [] }
     }
 }
 
