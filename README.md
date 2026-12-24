@@ -51,9 +51,9 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
   percentile of the remaining samples. Upload is their average, because the
   system reports sent bytes in bursts and a percentile would pick out the bursts
   or the gaps. On a steady link, the average and the percentile agree. On one
-  whose rate swings, download reads near the top of the swing: a 5 Mbps average
-  with regular 0.3 s gaps measured 7.2 Mbps. speed.cloudflare.com reports a 90th
-  percentile over per-request measurements for both, so results can differ.
+  whose rate swings, download can read near the top of the swing: a 5 Mbps
+  average with regular 0.3 s gaps measured 7.2 Mbps. speed.cloudflare.com reports
+  a 90th percentile over per-request measurements for both, so results can differ.
 - **Light test.** The workers share a budget of 25 MB per phase and take from it
   before each request, so requests in flight can't add up to more. A dropped
   request, or any upload, is charged in full. The phase ends
