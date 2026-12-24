@@ -81,7 +81,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue((row.value as? String ?? "").contains("487 Mbps"))
     }
 
-    func testSwipeDeleteRemovesARow() {
+    func testSwipeDeleteRemovesARowAndUndoRestoresIt() {
         let app = launch("history")
         // The seeded newest row is the only one carrying 487 Mbps.
         let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wi-Fi,'"))
@@ -98,6 +98,17 @@ final class AccessibilityUITests: XCTestCase {
         // first row must now be a different result instead.
         XCTAssertTrue(newest.waitForExistence(timeout: 5))
         XCTAssertFalse((newest.value as? String ?? "").contains("487 Mbps"), "the deleted row must not still be first")
+
+        // One delete, so the singular form.
+        XCTAssertTrue(app.staticTexts["1 result deleted"].exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Undo banner"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        app.buttons["Undo"].tap()
+        let restored = rows.matching(NSPredicate(format: "value CONTAINS '487 Mbps'")).firstMatch
+        XCTAssertTrue(restored.waitForExistence(timeout: 5), "Undo must bring the row back")
+        XCTAssertFalse(app.buttons["Undo"].exists)
     }
 
     func testLandscapeKeepsEverythingReachable() {

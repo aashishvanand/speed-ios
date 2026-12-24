@@ -216,7 +216,9 @@ struct SpeedTestView: View {
         }
         .onChange(of: runner.phase) { oldPhase, newPhase in
             announce(newPhase, from: oldPhase)
-            guard newPhase == .finished, let result = runner.result, !ScreenshotDemo.isActive else { return }
+            // Cancelling brings back a result that was already saved.
+            guard newPhase == .finished, !runner.isShowingPreviousResult,
+                  let result = runner.result, !ScreenshotDemo.isActive else { return }
             saveHistoryEntry(for: result)
         }
         #if os(iOS)
@@ -266,8 +268,8 @@ struct SpeedTestView: View {
             case .active:
                 // Only pick the run back up where an automatic start would be
                 // allowed: it may have begun on Wi-Fi and be coming back on
-                // cellular or in Low Data Mode. Otherwise stay idle; the
-                // subtitle explains why.
+                // cellular or in Low Data Mode. Otherwise leave the earlier
+                // result up, or stay idle; the subtitle explains why.
                 if resumeWhenActive {
                     resumeWhenActive = false
                     if startsAutomatically, connectivity.allowsAutomaticTest {
@@ -395,6 +397,8 @@ struct SpeedTestView: View {
         case .latency: text = "Measuring latency"
         case .download: text = "Testing download speed"
         case .upload: text = "Testing upload speed"
+        case .finished where runner.isShowingPreviousResult:
+            text = "Test stopped. Showing the previous result"
         case .finished:
             guard let result = runner.result else { return }
             var summary = String(localized: "Test complete. Download \(SpeedFormat.text(result.downloadMbps)), upload \(SpeedFormat.text(result.uploadMbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds")

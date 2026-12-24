@@ -10,6 +10,12 @@ struct HistoryView: View {
     /// The CSV of every entry, on disk, so the share sheet can hand the
     /// system a real file. Rewritten whenever a row is added or removed.
     @State private var exportURL: URL?
+    /// Copies of the rows just deleted, while the undo banner is up.
+    @State private var undoableEntries: [TestHistoryEntry] = []
+    @State private var failedUndos = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControlEnabled
     private let health = HistoryHealth.shared
 
     var body: some View {
@@ -79,6 +85,8 @@ struct HistoryView: View {
                     healthBanner
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { undoBanner }
+            .task(id: UndoExpiry(pending: undoableEntries.count, failedUndos: failedUndos, waits: undoWaitsForUser)) { await expireUndo() }
             #if !os(tvOS)
             .navigationTitle("History")
             #endif
@@ -114,7 +122,9 @@ struct HistoryView: View {
                 Text("This can't be undone.")
             }
             #if !os(tvOS)
-            .task(id: entries.count) {
+            // The rows themselves, not their count: at the retention limit a
+            // new result replaces the oldest and the count stays the same.
+            .task(id: entries.map(\.persistentModelID)) {
                 exportURL = try? writeCSVFile(named: "Edge Speed History.csv", HistoryCSV.csv(entries))
             }
             #endif
@@ -255,12 +265,74 @@ struct HistoryView: View {
         }
     }
 
+    /// Deletes in quick succession share one banner, and one Undo.
+    @ViewBuilder
+    private var undoBanner: some View {
+        if !undoableEntries.isEmpty {
+            HStack(spacing: 16) {
+                Text("\(undoableEntries.count) results deleted")
+                    .font(.subheadline)
+                Spacer(minLength: 0)
+                Button("Undo", action: undoDelete)
+                    .font(.subheadline.weight(.semibold))
+                    #if !os(tvOS)
+                    .buttonStyle(.borderless)
+                    #endif
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .frame(maxWidth: 560)
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
     private func delete(_ entry: TestHistoryEntry) {
-        HistoryStore.delete([entry], in: modelContext)
+        let copy = entry.copy()
+        let deleted = withAnimation {
+            guard HistoryStore.delete([entry], in: modelContext) else { return false }
+            undoableEntries.append(copy)
+            return true
+        }
+        // The health banner says why a delete didn't save.
+        guard deleted else { return }
+        AccessibilityNotification.Announcement(String(localized: "Result deleted. Undo is available.")).post()
+    }
+
+    private func undoDelete() {
+        withAnimation {
+            // If it can't be saved, the banner stays up for another try.
+            if HistoryStore.restore(undoableEntries, in: modelContext) {
+                undoableEntries = []
+            } else {
+                failedUndos += 1
+            }
+        }
+    }
+
+    /// Restarts the wait on each delete or failed undo, and when `undoWaitsForUser` changes.
+    private struct UndoExpiry: Equatable {
+        var pending: Int
+        var failedUndos: Int
+        var waits: Bool
+    }
+
+    /// With VoiceOver or Switch Control, reaching the button can take longer
+    /// than any timeout.
+    private var undoWaitsForUser: Bool { voiceOverEnabled || switchControlEnabled }
+
+    /// Takes the banner down after a few seconds.
+    private func expireUndo() async {
+        guard !undoableEntries.isEmpty, !undoWaitsForUser else { return }
+        do { try await Task.sleep(for: .seconds(6)) } catch { return }
+        withAnimation { undoableEntries = [] }
     }
 
     private func clearAll() {
-        HistoryStore.deleteAll(in: modelContext)
+        // If the clear can't be saved, earlier deletes can still be undone.
+        if HistoryStore.deleteAll(in: modelContext) { undoableEntries = [] }
     }
 }
 

@@ -197,6 +197,25 @@ extension HistorySchemaV3.TestHistoryEntry {
             bytesTransferred: Int64(clamping: result.bytesTransferred)
         )
     }
+
+    /// An unsaved entry with the same values, to put back if a delete is
+    /// undone. A deleted model's own properties can't be relied on.
+    public func copy() -> TestHistoryEntry {
+        TestHistoryEntry(
+            date: date,
+            downloadMbps: downloadMbps,
+            uploadMbps: uploadMbps,
+            pingMs: pingMs,
+            jitterMs: jitterMs,
+            ispName: ispName,
+            connectionType: connectionType,
+            downloadLoadedLatencyMs: downloadLoadedLatencyMs,
+            uploadLoadedLatencyMs: uploadLoadedLatencyMs,
+            colo: colo,
+            city: city,
+            bytesTransferred: bytesTransferred
+        )
+    }
 }
 
 /// Every history schema version, oldest first, and how to get between them.
@@ -342,32 +361,71 @@ public enum HistoryStore {
         save(context)
     }
 
+    /// Deletes `entries` and reports whether that was saved. If it wasn't, the
+    /// entries stay, rather than vanishing now and returning on relaunch.
     @MainActor
-    public static func delete(_ entries: [TestHistoryEntry], in context: ModelContext) {
-        for entry in entries { context.delete(entry) }
-        save(context)
-    }
-
-    @MainActor
-    public static func deleteAll(in context: ModelContext) {
-        do {
-            try context.delete(model: TestHistoryEntry.self)
-        } catch {
-            logger.error("Clearing history failed: \(error.localizedDescription, privacy: .public)")
-            HistoryHealth.shared.lastError = error.localizedDescription
-            return
+    @discardableResult
+    public static func delete(_ entries: [TestHistoryEntry], in context: ModelContext) -> Bool {
+        saveOrRollBack(context) {
+            for entry in entries { context.delete(entry) }
         }
-        save(context)
+    }
+
+    /// Puts back copies of deleted entries and reports whether that was
+    /// saved. If it wasn't, nothing is added and the caller can try again.
+    ///
+    /// Doesn't prune: if a test finished since the delete, history is full
+    /// again, and an old row would be removed the moment it was put back. The
+    /// next `record` trims the extra.
+    @MainActor
+    public static func restore(_ entries: [TestHistoryEntry], in context: ModelContext) -> Bool {
+        let restored = entries.map { $0.copy() }
+        for entry in restored { context.insert(entry) }
+        if save(context) { return true }
+        for entry in restored { context.delete(entry) }
+        return false
+    }
+
+    /// Deletes every entry and reports whether that was saved. If it wasn't,
+    /// the entries stay.
+    @MainActor
+    @discardableResult
+    public static func deleteAll(in context: ModelContext) -> Bool {
+        saveOrRollBack(context) {
+            try context.delete(model: TestHistoryEntry.self)
+        }
+    }
+
+    /// Makes `change` and saves it, or puts the context back as it was.
+    @MainActor
+    private static func saveOrRollBack(_ context: ModelContext, _ change: () throws -> Void) -> Bool {
+        // Rolling back also drops results an earlier save couldn't write; keep
+        // those for the next save that works. Copied before the change, since
+        // deleting an unsaved entry discards it.
+        let unsaved = context.insertedModelsArray.compactMap { ($0 as? TestHistoryEntry)?.copy() }
+        do {
+            try change()
+            if save(context) { return true }
+        } catch {
+            logger.error("Changing history failed: \(error.localizedDescription, privacy: .public)")
+            HistoryHealth.shared.lastError = error.localizedDescription
+        }
+        context.rollback()
+        for entry in unsaved { context.insert(entry) }
+        return false
     }
 
     @MainActor
-    static func save(_ context: ModelContext) {
+    @discardableResult
+    static func save(_ context: ModelContext) -> Bool {
         do {
             try context.save()
             HistoryHealth.shared.lastError = nil
+            return true
         } catch {
             logger.error("Saving history failed: \(error.localizedDescription, privacy: .public)")
             HistoryHealth.shared.lastError = error.localizedDescription
+            return false
         }
     }
 }
