@@ -38,7 +38,7 @@ struct HistoryCSVTests {
         HistoryCSV.csv(rows).components(separatedBy: "\n")
     }
 
-    private let emptyExtras = ",,,,,,,,"
+    private let emptyExtras = ",,,,,,,,,full"
 
     @Test func writesAHeaderAndOneLinePerRow() {
         let out = lines([row(
@@ -54,7 +54,7 @@ struct HistoryCSVTests {
         )])
         #expect(out == [
             HistoryCSV.header,
-            "2027-01-15T08:00:00Z,Wi-Fi,487.5,92.0,11.0,1.5,Example Fiber,21.5,28.0,SJC,San Jose,538000000,Great,Good,Good",
+            "2027-01-15T08:00:00Z,Wi-Fi,487.5,92.0,11.0,1.5,Example Fiber,21.5,28.0,SJC,San Jose,538000000,Great,Good,Good,full",
         ])
     }
 
@@ -83,7 +83,14 @@ struct HistoryCSVTests {
 
     @Test func neutralizesFormulasInColoAndCity() {
         let out = lines([row(isp: "Acme", colo: "=CMD()", city: "+City")])
-        #expect(out[1].hasSuffix(",Acme,,,'=CMD(),'+City,,,,"))
+        #expect(out[1].hasSuffix(",Acme,,,'=CMD(),'+City,,,,,full"))
+    }
+
+    @Test func namesTheTestType() {
+        for mode in TestMode.allCases {
+            let entry = TestHistoryEntry(downloadMbps: 1, uploadMbps: 1, pingMs: 1, jitterMs: 1, ispName: nil, connectionType: .wifi, testMode: mode)
+            #expect(HistoryCSV.csv([entry]).hasSuffix(",\(mode.rawValue)"))
+        }
     }
 
     @Test func leavesOrdinaryTextAlone() {

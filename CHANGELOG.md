@@ -21,6 +21,16 @@ store "What's New" text stays "First release."
 
 ### App
 
+- **Light test.** It moves at most 25 MB each way, for capped plans. Choose it
+  under Options → Test Type, or when the app warns about a metered network.
+  Very fast connections may read lower than in a full test.
+- **Single connection test.** Under Options → Test Type: measures what one
+  download or video stream gets, rather than everything the link can carry.
+- **Results say which kind of test they came from**, on the result screen, in
+  History, on shared images, in Shortcuts and in a new `test_type` column at
+  the end of the CSV export.
+- **The data warning is accurate on fast connections.** A full test uses about
+  1 GB each way at 1 Gbps, and more above that; it used to say 1 GB at most.
 - **Cancelling a test brings back the last result** instead of leaving an
   empty screen.
 - **Deleting a result from History can be undone** for a few seconds.

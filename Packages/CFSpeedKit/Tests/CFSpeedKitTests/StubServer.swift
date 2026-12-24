@@ -24,6 +24,10 @@ struct StubServer: Sendable {
     var dropNextDownloads = 0
     /// Downloads (not latency probes) served so far.
     var downloadCount = 0
+    /// Body bytes asked for by downloads so far.
+    var requestedDownloadBytes = 0
+    /// Answers each download with as many bytes as it asked for.
+    var servesRequestedSize = false
 
     func reply(to request: URLRequest) -> StubReply {
         guard let url = request.url else { return .respond(status: 400) }
@@ -70,6 +74,12 @@ struct StubServer: Sendable {
 func isProbe(_ url: URL) -> Bool {
     URLComponents(url: url, resolvingAgainstBaseURL: false)?
         .queryItems?.first(where: { $0.name == "bytes" })?.value == "0"
+}
+
+/// The body size a download asks for.
+func requestedBytes(_ url: URL) -> Int {
+    URLComponents(url: url, resolvingAgainstBaseURL: false)?
+        .queryItems?.first(where: { $0.name == "bytes" })?.value.flatMap(Int.init) ?? 0
 }
 
 final class StubProtocol: URLProtocol, @unchecked Sendable {
@@ -126,6 +136,11 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
             var reply = server.reply(to: request)
             if let url = request.url, url.path == "/__down", !isProbe(url) {
                 server.downloadCount += 1
+                let requested = requestedBytes(url)
+                server.requestedDownloadBytes += requested
+                if server.servesRequestedSize, case let .respond(status, _, delay) = reply {
+                    reply = .respond(status: status, body: Data(count: requested), delay: delay)
+                }
                 if server.dropNextDownloads > 0 {
                     server.dropNextDownloads -= 1
                     reply = .drop

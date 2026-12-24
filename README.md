@@ -15,7 +15,8 @@ scoring.
 ## Features
 
 - **Fixed-duration phases.** Idle latency, then download and upload with
-  latency measured under load. A run takes the same time on any link.
+  latency measured under load. A full or single connection run takes
+  the same time on any link; a light one can end sooner.
 - **Live graph.** Throughput is sampled every 200 ms and drawn as the test runs.
 - **Network quality.** Video streaming, online gaming and video chatting are
   graded with the same thresholds speed.cloudflare.com uses.
@@ -25,6 +26,9 @@ scoring.
   without Low Data Mode, and automatic starts can be turned off entirely
   (Options → Start Tests Automatically). Each result shows how much data the
   run used. A tap always works.
+- **Test types.** Options → Test Type has Full, Light (at most 25 MB each way,
+  also offered when the network is metered) and Single Connection (what one
+  download or stream gets).
 - **Local history.** The last 200 results, stored on the device only.
 - **Accessible.** VoiceOver labels and announcements, Dynamic Type up to the
   largest accessibility sizes, and Reduce Motion.
@@ -48,6 +52,16 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
   system reports sent bytes in bursts and a percentile would pick out the bursts
   or the gaps. speed.cloudflare.com reports a 90th percentile over per-request
   measurements for both, so results can differ.
+- **Light test.** The workers share a budget of 25 MB per phase and take from it
+  before each request, so requests in flight can't add up to more. A dropped
+  request, or any upload, is charged in full. The phase ends
+  when the budget is spent or after 8 s. When the budget ends it, upload is all
+  bytes over the whole time, and download is never less than that, because so
+  short a phase may have no steady part.
+  Above roughly 25 Mbps, ramp-up is a larger share of the test, so results can
+  read lower. Latency probes and metadata add a little on top.
+- **Single connection.** The same test with one worker instead of 6. Each worker
+  has its own HTTP/1.1 connection.
 - **Jitter.** The mean absolute difference between consecutive idle-latency
   samples.
 - **Quality grades.** A direct port of the AIM scoring tables in

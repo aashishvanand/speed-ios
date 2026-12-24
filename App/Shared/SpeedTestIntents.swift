@@ -27,6 +27,9 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
     @Property(title: "Connection")
     var connection: String
 
+    @Property(title: "Test Type")
+    var testType: String
+
     @Property(title: "Date")
     var date: Date
 
@@ -42,6 +45,7 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
         latencyMs: Double,
         jitterMs: Double?,
         connection: String,
+        testType: String,
         date: Date
     ) {
         self.id = id
@@ -50,6 +54,7 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
         self.latencyMs = latencyMs
         self.jitterMs = jitterMs
         self.connection = connection
+        self.testType = testType
         self.date = date
     }
 
@@ -61,6 +66,7 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
             latencyMs: result.idleLatency.medianMs,
             jitterMs: result.idleLatency.jitterMs,
             connection: connectionType.displayName,
+            testType: result.mode.displayName,
             date: result.date
         )
     }
@@ -73,6 +79,7 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
             latencyMs: entry.pingMs,
             jitterMs: entry.jitterMs,
             connection: entry.connectionType.displayName,
+            testType: entry.testMode.displayName,
             date: entry.date
         )
     }

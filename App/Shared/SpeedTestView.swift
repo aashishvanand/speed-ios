@@ -23,10 +23,12 @@ struct SpeedTestView: View {
     #endif
     /// Whether a test starts by itself: on launch, on return from the
     /// background, and when the network comes back after a dropped run. A
-    /// full test can move a gigabyte or more each way on a fast link, so
+    /// full test moves about a gigabyte each way at 1 Gbps, so
     /// people on capped plans the OS can't see (home, satellite, a phone
     /// hotspot that isn't flagged as one) can turn that off.
     @AppStorage("startsAutomatically") private var startsAutomatically = true
+    /// The kind of test the button and automatic starts run.
+    @AppStorage("testMode") private var testMode = TestMode.full
     /// A full test on a link the OS flags as costing money or being kept
     /// down (cellular, a hotspot, Low Data Mode) moves as much data as the
     /// link can carry. Auto-start already refuses those links; this is the
@@ -56,8 +58,8 @@ struct SpeedTestView: View {
     /// The launch-time automatic run is attempted once per launch, as soon as
     /// the network path is known.
     @State private var didConsiderAutoStart = false
-    /// A run cut short by backgrounding, to pick back up on return.
-    @State private var resumeWhenActive = false
+    /// The mode of a run cut short by backgrounding, to pick back up on return.
+    @State private var resumeMode: TestMode?
     /// Width of the scrollable area, which decides between one and two columns.
     @State private var availableWidth: CGFloat = 0
     /// Height of the header, so the second column's cards can start level
@@ -159,10 +161,19 @@ struct SpeedTestView: View {
                 isPresented: $confirmingMeteredStart,
                 titleVisibility: .visible
             ) {
-                Button("Start Test") { runner.start() }
+                Button("Light Test") { runner.start(mode: .light) }
+                switch testMode {
+                case .full: Button("Full Test") { runner.start(mode: .full) }
+                case .singleConnection: Button("Single Connection Test") { runner.start(mode: .singleConnection) }
+                case .light: EmptyView()
+                }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("A full test moves as much data as this link can carry for about 16 seconds — up to around 1 GB each way on a very fast connection, far less at typical cellular speeds.")
+                if testMode == .light {
+                    Text("A light test uses at most \(Self.lightTestLimit) each way.")
+                } else {
+                    Text("A light test uses at most \(Self.lightTestLimit) each way. Other tests move as much data as this link can carry for about 16 seconds: about 1 GB each way at 1 Gbps, far less at typical cellular speeds.")
+                }
             }
             .sheet(item: $privacyNotice, onDismiss: continueAfterPrivacyNotice) { reason in
                 PrivacyNoticeView(asksToContinue: reason != .review) {
@@ -208,7 +219,7 @@ struct SpeedTestView: View {
             #endif
             if runner.phase == .idle, startsAutomatically, connectivity.allowsAutomaticTest {
                 if acknowledgedPrivacy {
-                    runner.start()
+                    runner.start(mode: testMode)
                 } else {
                     privacyNotice = .beforeAutomaticStart
                 }
@@ -249,7 +260,8 @@ struct SpeedTestView: View {
             guard isOnline, case .failed(let failure) = runner.phase, failure.allowsAutomaticRetry,
                   startsAutomatically, connectivity.allowsAutomaticTest, acknowledgedPrivacy,
                   !ScreenshotDemo.isActive else { return }
-            runner.start()
+            // The same kind of test as the one that failed.
+            runner.start(mode: runner.mode)
         }
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {
@@ -261,8 +273,9 @@ struct SpeedTestView: View {
                 // the run carries on.
                 #if !os(macOS)
                 if runner.isRunning {
+                    // Read first: cancelling brings back the last result's mode.
+                    resumeMode = runner.mode
                     runner.cancel()
-                    resumeWhenActive = true
                 }
                 #endif
             case .active:
@@ -270,10 +283,10 @@ struct SpeedTestView: View {
                 // allowed: it may have begun on Wi-Fi and be coming back on
                 // cellular or in Low Data Mode. Otherwise leave the earlier
                 // result up, or stay idle; the subtitle explains why.
-                if resumeWhenActive {
-                    resumeWhenActive = false
+                if let mode = resumeMode {
+                    resumeMode = nil
                     if startsAutomatically, connectivity.allowsAutomaticTest {
-                        runner.start()
+                        runner.start(mode: mode)
                     }
                 }
             default:
@@ -452,6 +465,12 @@ struct SpeedTestView: View {
 
     private var optionsMenu: some View {
         Menu {
+            Picker("Test Type", selection: $testMode) {
+                Text("Full").tag(TestMode.full)
+                Text("Light (up to \(Self.lightTestLimit) each way)").tag(TestMode.light)
+                Text("Single Connection").tag(TestMode.singleConnection)
+            }
+            .pickerStyle(.menu)
             Toggle("Start Tests Automatically", isOn: $startsAutomatically)
             Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
             Button("Plan Speed…") { showPlanSettings = true }
@@ -501,12 +520,32 @@ struct SpeedTestView: View {
                     .contentTransition(reduceMotion ? .identity : .opacity)
                     .animation(reduceMotion ? nil : .easeInOut, value: text)
             }
+            if isRunning || runner.phase == .finished, let modeNote {
+                modeNote
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { height in
             headerHeight = height
         }
+    }
+
+    /// What sets this run's speeds apart from a full test's, or nil for one.
+    private var modeNote: Text? {
+        switch runner.mode {
+        case .full: return nil
+        case .light: return Text("Light test · Fast connections may read lower")
+        case .singleConnection: return Text("Single connection · Speed of one download or stream")
+        }
+    }
+
+    /// "25 MB"
+    private static var lightTestLimit: String {
+        SpeedFormat.bytes(UInt64(TestMode.lightBytesPerPhase))
     }
 
     // MARK: - Failure
@@ -829,7 +868,7 @@ struct SpeedTestView: View {
     private var actionButton: some View {
         if isRunning {
             Button(role: .cancel) {
-                resumeWhenActive = false
+                resumeMode = nil
                 runner.cancel()
             } label: {
                 Text("Cancel")
@@ -865,7 +904,7 @@ struct SpeedTestView: View {
         } else if needsMeteredWarning {
             confirmingMeteredStart = true
         } else {
-            runner.start()
+            runner.start(mode: testMode)
         }
     }
 
@@ -878,7 +917,7 @@ struct SpeedTestView: View {
         switch reason {
         case .beforeAutomaticStart:
             if runner.phase == .idle, connectivity.allowsAutomaticTest {
-                runner.start()
+                runner.start(mode: testMode)
             }
         case .beforeManualStart:
             requestStart()
@@ -1027,7 +1066,8 @@ private struct HeroCard: View {
                     .textCase(.uppercase)
                     .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
 
-                if runner.phase == .finished {
+                // A light test on a fast link can report its average instead.
+                if runner.phase == .finished, runner.mode != .light {
                     Text("90th percentile")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -1049,7 +1089,7 @@ private struct HeroCard: View {
         case .connecting, .latency: return "Ping"
         case .download: return "Download"
         case .upload: return "Upload"
-        case .finished: return "Download, 90th percentile"
+        case .finished: return runner.mode == .light ? "Download" : "Download, 90th percentile"
         default: return "Speed"
         }
     }
@@ -1414,7 +1454,7 @@ struct PrivacyNoticeView: View {
                     .remoteReadable()
                 Text("Edge Speed itself collects nothing: your results stay on this device. Edge Speed isn't affiliated with Cloudflare.")
                     .remoteReadable()
-                Text("A test can use a lot of data: up to around 1 GB each way on a very fast connection.")
+                Text("A full test can use a lot of data: about 1 GB each way at 1 Gbps, and more on faster connections. To use less, choose Light under Options → Test Type.")
                     .foregroundStyle(.secondary)
                     .remoteReadable()
                 links

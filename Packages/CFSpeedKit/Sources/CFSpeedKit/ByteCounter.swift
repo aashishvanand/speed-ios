@@ -22,6 +22,8 @@ final class ByteCounter: Sendable {
         var lastTransportErrorAt: ContinuousClock.Instant?
         var lastTransportFailure: TestFailure?
         var lastResponseAt: ContinuousClock.Instant?
+        var runningWorkers = 0
+        var workersFinishedAt: ContinuousClock.Instant?
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -120,12 +122,73 @@ final class ByteCounter: Sendable {
         state.withLock { $0.lastResponseAt }
     }
 
+    /// Set before the phase's workers start.
+    func expectWorkers(_ count: Int) {
+        state.withLock { $0.runningWorkers = count }
+    }
+
+    /// Returns true for the last worker.
+    func workerFinished() -> Bool {
+        state.withLock {
+            $0.runningWorkers -= 1
+            guard $0.runningWorkers == 0 else { return false }
+            $0.workersFinishedAt = .now
+            return true
+        }
+    }
+
+    /// When the last worker returned. Before the phase deadline that means
+    /// the byte budget is spent and every transfer has finished.
+    var workersFinishedAt: ContinuousClock.Instant? {
+        state.withLock { $0.workersFinishedAt }
+    }
+
     func snapshot() -> (total: UInt64, errors: UInt64) {
         state.withLock { ($0.total, $0.errors) }
     }
 
     var lastRejectedStatus: Int? {
         state.withLock { $0.lastRejectedStatus }
+    }
+}
+
+/// The bytes a phase may still move, shared by its workers.
+///
+/// Workers take their share before a request goes out, so the requests in
+/// flight can never add up to more than the limit. A download that ends with
+/// a response gives back what it didn't move. Uploads and dropped requests
+/// give nothing back: when a connection drops, the server can have received
+/// up to about 2 MB that `didSendBodyData` never reported.
+final class ByteBudget: Sendable {
+    /// Smallest share handed out while more than this is left, so the end of
+    /// the budget doesn't turn into a long tail of tiny requests.
+    static let minimumShare = 64 * 1024
+
+    private let remaining: OSAllocatedUnfairLock<Int>
+    private let workers: Int
+
+    init(limit: Int, workers: Int) {
+        remaining = OSAllocatedUnfairLock(initialState: limit)
+        self.workers = max(workers, 1)
+    }
+
+    /// Takes up to `wanted` bytes, or returns 0 when none are left. Never
+    /// more than an even split of the rest, so the workers run out together
+    /// instead of one carrying a large request alone at the end.
+    func take(_ wanted: Int) -> Int {
+        remaining.withLock { remaining in
+            let share = max(remaining / workers, Self.minimumShare)
+            let granted = min(wanted, share, remaining)
+            remaining -= granted
+            return granted
+        }
+    }
+
+    /// Returns what a request of `granted` bytes didn't move.
+    func giveBack(granted: Int, moved: UInt64) {
+        let unused = granted - Int(clamping: moved)
+        guard unused > 0 else { return }
+        remaining.withLock { $0 += unused }
     }
 }
 

@@ -11,6 +11,8 @@ struct PhaseOutcome: Sendable {
     var failure: TestFailure? = nil
     /// Requests the server answered with a 2xx.
     var acceptedRequests: Int = 0
+    /// The phase ended before its duration because its byte budget was spent.
+    var reachedByteLimit = false
 
     /// Why this phase can't stand as a measurement, or nil if it can.
     ///
@@ -101,18 +103,27 @@ func runDownloadPhase(
     config: SpeedTestConfig,
     onMeta: @escaping @Sendable (NetworkMeta) -> Void,
     lossWatch: LossWatch = .default,
+    onTransfersFinished: @escaping @Sendable () -> Void = {},
     onTick: @escaping @Sendable (Double, UInt64) -> Void
 ) async -> PhaseOutcome {
     let metaCaptured = OneShot()
+    let budget = config.maxBytesPerPhase.map { ByteBudget(limit: $0, workers: config.concurrency) }
     return await measureThroughput(
         concurrency: config.concurrency,
         duration: config.downloadDuration,
         sampleInterval: config.sampleInterval,
+        endsWithWorkers: budget != nil,
+        onWorkersFinished: onTransfersFinished,
         lossWatch: lossWatch,
         onTick: onTick
     ) { counter in
         var requestBytes = config.downloadBytesPerRequest
         while !Task.isCancelled {
+            if let budget {
+                requestBytes = budget.take(requestBytes)
+                if requestBytes == 0 { return }
+            }
+            let granted = requestBytes
             let task = client.session.dataTask(with: URLRequest(url: client.downURL(bytes: requestBytes)))
             let started = ContinuousClock.now
             let delegate = TransferDelegate(direction: .download, counter: counter) { response in
@@ -122,6 +133,7 @@ func runDownloadPhase(
             }
             do {
                 let outcome = try await runTransfer(task, delegate: delegate)
+                budget?.giveBack(granted: granted, moved: outcome.bytesReceived)
                 if let status = outcome.rejectedStatus {
                     counter.recordRejection(status: status)
                     try? await Task.sleep(for: .milliseconds(100))
@@ -193,6 +205,7 @@ func runUploadPhase(
     client: CloudflareClient,
     config: SpeedTestConfig,
     lossWatch: LossWatch = .default,
+    onTransfersFinished: @escaping @Sendable () -> Void = {},
     onTick: @escaping @Sendable (Double, UInt64) -> Void
 ) async -> PhaseOutcome {
     // One zero-filled buffer shared by every request; each body is a
@@ -202,15 +215,22 @@ func runUploadPhase(
     let floor = config.uploadBytesPerRequest
     let ceiling = max(floor, SpeedTestConfig.maxUploadBytesPerRequest)
     let buffer = Data(count: ceiling)
+    let budget = config.maxBytesPerPhase.map { ByteBudget(limit: $0, workers: config.concurrency) }
     return await measureThroughput(
         concurrency: config.concurrency,
         duration: config.uploadDuration,
         sampleInterval: config.sampleInterval,
+        endsWithWorkers: budget != nil,
+        onWorkersFinished: onTransfersFinished,
         lossWatch: lossWatch,
         onTick: onTick
     ) { counter in
         var requestBytes = floor
         while !Task.isCancelled {
+            if let budget {
+                requestBytes = budget.take(requestBytes)
+                if requestBytes == 0 { return }
+            }
             var request = URLRequest(url: client.upURL())
             request.httpMethod = "POST"
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
@@ -269,7 +289,10 @@ func nextTickOffset(after previous: TimeInterval, now: TimeInterval, interval: T
 /// Shared phase driver: starts `concurrency` copies of `worker`, samples the
 /// shared byte counter on a fixed schedule for `duration`, then cancels every
 /// worker — tearing in-flight transfers down mid-stream so the phase ends when
-/// its duration does, not when the slowest request finishes.
+/// its duration does, not when the slowest request finishes. With
+/// `endsWithWorkers`, it ends sooner if every worker returns by itself, which
+/// they do once their byte budget is spent; `onWorkersFinished` is called at
+/// that moment, ahead of the tick that ends the phase.
 ///
 /// Ticks are scheduled against absolute deadlines on a monotonic clock
 /// (`sleep(until:)`), so scheduling jitter never accumulates into drift, and
@@ -279,6 +302,8 @@ func measureThroughput(
     concurrency: Int,
     duration: TimeInterval,
     sampleInterval: TimeInterval,
+    endsWithWorkers: Bool = false,
+    onWorkersFinished: @escaping @Sendable () -> Void = {},
     lossWatch: LossWatch,
     onTick: @escaping @Sendable (Double, UInt64) -> Void,
     worker: @escaping @Sendable (ByteCounter) async -> Void
@@ -288,13 +313,19 @@ func measureThroughput(
     var samples: [ThroughputSample] = []
     var measuredSeconds: TimeInterval = 0
     var failure: TestFailure?
+    var reachedByteLimit = false
+    counter.expectWorkers(concurrency)
 
     await withTaskGroup(of: Void.self) { group in
+        // Before the workers, so none can finish ahead of it.
+        let start = clock.now
         for _ in 0..<concurrency {
-            group.addTask { await worker(counter) }
+            group.addTask {
+                await worker(counter)
+                if counter.workerFinished(), endsWithWorkers { onWorkersFinished() }
+            }
         }
 
-        let start = clock.now
         var tick: TimeInterval = 0
         var lastOffset: TimeInterval = 0
         var lastBytes: UInt64 = 0
@@ -307,10 +338,19 @@ func measureThroughput(
             } catch {
                 break // cancelled
             }
-            let now = clock.now
+            var now = clock.now
+            // End the last sample when the last transfer did: the rest of
+            // the tick was idle and would drag the rate down.
+            if endsWithWorkers, let finished = counter.workersFinishedAt, finished <= now, !Task.isCancelled {
+                now = finished
+                reachedByteLimit = true
+            }
             let offset = (now - start).timeInterval
             let elapsed = offset - lastOffset
-            guard elapsed > 0 else { continue }
+            guard elapsed > 0 else {
+                if reachedByteLimit { break }
+                continue
+            }
             let bytes = counter.closeTick()
             let delta = bytes >= lastBytes ? bytes - lastBytes : 0
             let mbps = (Double(delta) * 8.0) / elapsed / 1_000_000.0
@@ -318,6 +358,15 @@ func measureThroughput(
             lastBytes = bytes
             lastOffset = offset
             onTick(mbps, bytes)
+            if reachedByteLimit {
+                // Dropped requests use up the budget too. If the last thing
+                // that happened was a drop, the link died; the test didn't
+                // complete.
+                if let error = counter.lastTransportError, error.at > counter.lastResponseAt ?? start {
+                    failure = error.failure == .dataNotAllowed ? .dataNotAllowed : .interrupted
+                }
+                break
+            }
             if delta > 0 { lastProgress = now }
             failure = lossWatch.failure(counter: counter, movedBytes: delta > 0, lastProgress: lastProgress, now: now)
             if failure != nil { break }
@@ -332,16 +381,44 @@ func measureThroughput(
         samples[i].mbps = Double(bytes) * 8.0 / (samples[i].end - samples[i].start) / 1_000_000.0
     }
 
+    let total = counter.snapshot().total
+    if reachedByteLimit { samples = mergingShortLastSample(samples, interval: sampleInterval) }
+    var summary = summarize(
+        totalBytes: total,
+        samples: samples,
+        duration: measuredSeconds > 0 ? measuredSeconds : duration
+    )
+    if reachedByteLimit, measuredSeconds > 0 {
+        // Every byte was delivered in `measuredSeconds`, so that average is
+        // exact. The steady-state one isn't here: an upload's bytes count as
+        // they are buffered, and in a phase this short most of them can fall
+        // in the ramp-up window, leaving close to 0 after it.
+        summary.meanMbps = Double(total) * 8.0 / measuredSeconds / 1_000_000.0
+        // On a fast link the only sample past the ramp-up can be the tail,
+        // with the last few requests trickling in. The headline download
+        // speed can't be below what the whole phase averaged.
+        summary.p90Mbps = max(summary.p90Mbps, summary.meanMbps)
+    }
+
     return PhaseOutcome(
-        summary: summarize(
-            totalBytes: counter.snapshot().total,
-            samples: samples,
-            duration: measuredSeconds > 0 ? measuredSeconds : duration
-        ),
+        summary: summary,
         lastRejectedStatus: counter.lastRejectedStatus,
         failure: failure,
-        acceptedRequests: counter.acceptedRequests
+        acceptedRequests: counter.acceptedRequests,
+        reachedByteLimit: reachedByteLimit
     )
+}
+
+/// Folds a last sample shorter than half a tick into the one before it. A
+/// phase that ends on its byte limit can stop a moment after a tick, and a
+/// few bytes over almost no time read as an absurd rate.
+func mergingShortLastSample(_ samples: [ThroughputSample], interval: TimeInterval) -> [ThroughputSample] {
+    guard samples.count > 1, let last = samples.last, last.end - last.start < interval / 2 else { return samples }
+    var merged = Array(samples.dropLast())
+    let previous = merged.removeLast()
+    let megabits = previous.mbps * (previous.end - previous.start) + last.mbps * (last.end - last.start)
+    merged.append(ThroughputSample(start: previous.start, end: last.end, mbps: megabits / (last.end - previous.start)))
+    return merged
 }
 
 /// Length of the ramp-up window dropped from the summary: the first 20% of
