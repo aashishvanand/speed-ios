@@ -27,7 +27,7 @@ public enum ConnectionType: String, Codable, Sendable {
 
 /// A locally persisted record of one completed speed test. Always the
 /// newest schema version's model.
-public typealias TestHistoryEntry = HistorySchemaV4.TestHistoryEntry
+public typealias TestHistoryEntry = HistorySchemaV5.TestHistoryEntry
 
 /// The history model as first shipped. Frozen: never edit a shipped schema
 /// version; add a new one and a migration stage instead.
@@ -265,7 +265,98 @@ public enum HistorySchemaV4: VersionedSchema {
     }
 }
 
-extension HistorySchemaV4.TestHistoryEntry {
+/// V5: `placeName` is an optional name the user gives a result.
+public enum HistorySchemaV5: VersionedSchema {
+    public static var versionIdentifier: Schema.Version { Schema.Version(5, 0, 0) }
+    public static var models: [any PersistentModel.Type] { [TestHistoryEntry.self] }
+
+    @Model
+    public final class TestHistoryEntry {
+        public var date: Date
+        public var downloadMbps: Double
+        public var uploadMbps: Double
+        public var pingMs: Double
+        /// `nil` when the run had too few latency samples to measure it.
+        public var jitterMs: Double?
+        public var ispName: String?
+        public var connectionTypeRaw: String
+        /// Median loaded latency during download, in milliseconds.
+        public var downloadLoadedLatencyMs: Double?
+        /// Median loaded latency during upload, in milliseconds.
+        public var uploadLoadedLatencyMs: Double?
+        /// IATA-style code of the serving data center, e.g. "SJC".
+        public var colo: String?
+        /// City of the serving data center.
+        public var city: String?
+        /// Total bytes moved during download and upload phases (stored as signed
+        /// `Int64` for SQLite compatibility).
+        public var bytesTransferred: Int64?
+        /// `TestMode` raw value; `nil` in rows from before modes existed.
+        public var testModeRaw: String?
+        /// What the user called this result, such as "Living room". Never filled
+        /// in from the Wi-Fi name, which needs location permission.
+        public var placeName: String?
+
+        /// Every run was a full one before modes existed.
+        public var testMode: TestMode {
+            testModeRaw.flatMap(TestMode.init(rawValue:)) ?? .full
+        }
+
+        public var connectionType: ConnectionType {
+            ConnectionType(rawValue: connectionTypeRaw) ?? .unknown
+        }
+
+        /// Quality grades recomputed from the stored inputs, or `nil` when
+        /// jitter or loaded latency wasn't measured (including migrated rows).
+        public var quality: NetworkQuality? {
+            let loadedLatencyIncrease = TestResult.loadedLatencyIncreaseMs(
+                idleMedianMs: pingMs,
+                downloadLoadedMedianMs: downloadLoadedLatencyMs,
+                uploadLoadedMedianMs: uploadLoadedLatencyMs
+            )
+            return NetworkQuality(
+                download: downloadMbps,
+                latencyMs: pingMs,
+                jitterMs: jitterMs,
+                loadedLatencyIncreaseMs: loadedLatencyIncrease
+            )
+        }
+
+        public init(
+            date: Date = .now,
+            downloadMbps: Double,
+            uploadMbps: Double,
+            pingMs: Double,
+            jitterMs: Double?,
+            ispName: String?,
+            connectionType: ConnectionType,
+            downloadLoadedLatencyMs: Double? = nil,
+            uploadLoadedLatencyMs: Double? = nil,
+            colo: String? = nil,
+            city: String? = nil,
+            bytesTransferred: Int64? = nil,
+            testMode: TestMode = .full,
+            placeName: String? = nil
+        ) {
+            self.date = date
+            self.downloadMbps = downloadMbps
+            self.uploadMbps = uploadMbps
+            self.pingMs = pingMs
+            self.jitterMs = jitterMs
+            self.ispName = ispName
+            self.connectionTypeRaw = connectionType.rawValue
+            self.downloadLoadedLatencyMs = downloadLoadedLatencyMs
+            self.uploadLoadedLatencyMs = uploadLoadedLatencyMs
+            self.colo = colo
+            self.city = city
+            self.bytesTransferred = bytesTransferred
+            self.testModeRaw = testMode.rawValue
+            self.placeName = placeName
+        }
+    }
+}
+
+extension HistorySchemaV5.TestHistoryEntry {
     /// The record of a finished run. The one place a result maps to stored
     /// fields, so every caller saves all of them.
     public convenience init(result: TestResult, connectionType: ConnectionType) {
@@ -302,20 +393,22 @@ extension HistorySchemaV4.TestHistoryEntry {
             colo: colo,
             city: city,
             bytesTransferred: bytesTransferred,
-            testMode: testMode
+            testMode: testMode,
+            placeName: placeName
         )
     }
 }
 
 /// Every history schema version, oldest first, and how to get between them.
 public enum HistoryMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [HistorySchemaV1.self, HistorySchemaV2.self, HistorySchemaV3.self, HistorySchemaV4.self] }
+    public static var schemas: [any VersionedSchema.Type] { [HistorySchemaV1.self, HistorySchemaV2.self, HistorySchemaV3.self, HistorySchemaV4.self, HistorySchemaV5.self] }
     public static var stages: [MigrationStage] {
         // Making a property optional and adding optional properties need no custom code.
         [
             .lightweight(fromVersion: HistorySchemaV1.self, toVersion: HistorySchemaV2.self),
             .lightweight(fromVersion: HistorySchemaV2.self, toVersion: HistorySchemaV3.self),
             .lightweight(fromVersion: HistorySchemaV3.self, toVersion: HistorySchemaV4.self),
+            .lightweight(fromVersion: HistorySchemaV4.self, toVersion: HistorySchemaV5.self),
         ]
     }
 }
@@ -353,7 +446,7 @@ public enum HistoryStore {
     static let logger = Logger(subsystem: "me.aashishvanand.speed", category: "history")
 
     /// The schema every container opens with: always the newest version.
-    static var schema: Schema { Schema(versionedSchema: HistorySchemaV4.self) }
+    static var schema: Schema { Schema(versionedSchema: HistorySchemaV5.self) }
 
     /// The app's shared container.
     ///
@@ -473,6 +566,35 @@ public enum HistoryStore {
         for entry in restored { context.insert(entry) }
         if save(context) { return true }
         for entry in restored { context.delete(entry) }
+        return false
+    }
+
+    /// Longest place name kept; the rest is cut off.
+    static let placeNameLimit = 60
+
+    /// What typing `text` as a name stores: trimmed, cut at the limit, and
+    /// `nil` if that leaves nothing.
+    public static func placeName(from text: String) -> String? {
+        let name = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(placeNameLimit))
+        return name.isEmpty ? nil : name
+    }
+
+    /// Names `entry`, or removes its name if `name` is blank, and reports
+    /// whether that was saved. If it wasn't, the entry keeps its old name.
+    ///
+    /// Doesn't roll back like a delete does: that would discard an entry which
+    /// is itself still waiting to be saved, while it is on screen.
+    @MainActor
+    @discardableResult
+    public static func rename(_ entry: TestHistoryEntry, to name: String, in context: ModelContext) -> Bool {
+        // A finished test can prune the row while its detail screen is open.
+        guard entry.modelContext != nil, !entry.isDeleted else { return false }
+        let old = entry.placeName
+        let new = placeName(from: name)
+        guard new != old else { return true }
+        entry.placeName = new
+        if save(context) { return true }
+        entry.placeName = old
         return false
     }
 

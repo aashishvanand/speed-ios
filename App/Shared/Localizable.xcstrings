@@ -16,7 +16,29 @@
     "%@ avg" : {
 
     },
+    "%@ between %@ and %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ between %2$@ and %3$@"
+          }
+        }
+      }
+    },
     "%@ jitter" : {
+
+    },
+    "%@ over time" : {
+
+    },
+    "%@, falling." : {
+
+    },
+    "%@, rising." : {
+
+    },
+    "%@, steady." : {
 
     },
     "%@. %@" : {
@@ -51,6 +73,16 @@
         }
       }
     },
+    "%lld results, %@ to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld results, %2$@ to %3$@."
+          }
+        }
+      }
+    },
     "~%@ RPM est." : {
 
     },
@@ -72,10 +104,22 @@
     "A light test uses little data, so fast connections may read lower." : {
 
     },
+    "All Results" : {
+
+    },
     "Allow on Cellular" : {
 
     },
     "Allow running on cellular, hotspot, or Low Data Mode connections." : {
+
+    },
+    "Any Connection" : {
+
+    },
+    "Any Network" : {
+
+    },
+    "Any Test Type" : {
 
     },
     "Below the speed needed for HD streaming." : {
@@ -85,6 +129,9 @@
 
     },
     "Cancel" : {
+
+    },
+    "Chart" : {
 
     },
     "Clear All" : {
@@ -206,6 +253,12 @@
     "Export" : {
 
     },
+    "Filter" : {
+
+    },
+    "Filter: %@" : {
+
+    },
     "Full" : {
 
     },
@@ -271,16 +324,25 @@
     "Light test · Fast connections may read lower" : {
 
     },
+    "Loaded Latency" : {
+
+    },
     "Measurements" : {
 
     },
     "Metered network. Turn on Allow on Cellular to run a speed test on this connection." : {
 
     },
+    "Name" : {
+
+    },
     "Network" : {
 
     },
     "Network Quality" : {
+
+    },
+    "No results match the filter." : {
 
     },
     "No Results Yet" : {
@@ -305,6 +367,9 @@
 
     },
     "Open Edge Speed and run a test once first. A test shares your IP address with Cloudflare, and the app explains that before the first one." : {
+
+    },
+    "Optional. Stored on this device only." : {
 
     },
     "Optional. Stored on this device only. Enter 1000 for 1 Gbps, or leave blank to hide plan comparisons." : {
@@ -355,6 +420,9 @@
     "Save" : {
 
     },
+    "Series" : {
+
+    },
     "Server" : {
 
     },
@@ -371,6 +439,9 @@
 
     },
     "Share result image" : {
+
+    },
+    "Show All Results" : {
 
     },
     "Shows the address" : {
@@ -394,6 +465,9 @@
     "Smooth 1080p HD video calls." : {
 
     },
+    "Speed" : {
+
+    },
     "Speed test cancelled." : {
 
     },
@@ -401,6 +475,9 @@
 
     },
     "Start Tests Automatically" : {
+
+    },
+    "Such as Living room" : {
 
     },
     "Test complete. Download %@, upload %@, latency %@ milliseconds" : {
@@ -419,10 +496,16 @@
     "This can't be undone." : {
 
     },
+    "This includes results hidden by the filter. This can't be undone." : {
+
+    },
     "This network may be metered" : {
 
     },
     "Turning on Smart Queue, SQM, or similar on your router usually helps. Some latency rise is normal on cellular." : {
+
+    },
+    "Two or more results are needed for a chart." : {
 
     },
     "Undo" : {

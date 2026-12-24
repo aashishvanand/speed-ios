@@ -25,6 +25,22 @@ enum ScreenshotDemo {
 
     static var isActive: Bool { scene != nil }
 
+    /// Where History keeps its filters: the app's settings, or in demo mode a
+    /// separate set that starts empty on each launch, so neither affects the
+    /// other. `nil` means the standard ones.
+    @MainActor
+    static let settings: UserDefaults? = {
+        #if DEBUG
+        if isActive {
+            let name = "me.aashishvanand.speed.demo"
+            let defaults = UserDefaults(suiteName: name)
+            defaults?.removePersistentDomain(forName: name)
+            return defaults
+        }
+        #endif
+        return nil
+    }()
+
     /// The container the app should use: the real store, or a throwaway one
     /// seeded with sample history in demo mode.
     @MainActor
@@ -66,7 +82,8 @@ enum ScreenshotDemo {
                 colo: "SJC",
                 city: "San Jose",
                 bytesTransferred: Int64((down + up) * 1_000_000),
-                testMode: offset == rows[0].0 ? mode : .full
+                testMode: offset == rows[0].0 ? mode : .full,
+                placeName: type == .wiredEthernet ? "Desk" : nil
             ))
         }
         try? context.save()

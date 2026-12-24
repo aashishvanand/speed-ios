@@ -29,7 +29,9 @@ scoring.
 - **Test types.** Options → Test Type has Full, Light (at most 25 MB each way,
   also offered when the network is metered) and Single Connection (what one
   download or stream gets).
-- **Local history.** The last 200 results, stored on the device only.
+- **Local history.** The last 200 results, stored on the device only, with a
+  chart of speed and loaded latency over time, filters by connection, network
+  and test type, and an optional name for each result.
 - **Accessible.** VoiceOver labels and announcements, Dynamic Type up to the
   largest accessibility sizes, and Reduce Motion.
 
@@ -142,7 +144,7 @@ CF_SPEEDTEST_LIVE=1 swift test --filter SpeedTestRunnerIntegrationTests
 
 UI tests (from the `CFSpeedUITests` / `CFSpeedTVUITests` / `CFSpeedMacUITests`
 targets) cover the accessibility tree, landscape, Dynamic Type,
-swipe-to-delete, and — with the simulated remote — tvOS focus scrolling and the
+swipe-to-delete, the History chart, filters and names, and — with the simulated remote — tvOS focus scrolling and the
 long-press delete menu, plus the same accessibility tree and History sheet on
 the Mac. They run in the Debug demo scenes, so they too send no network
 traffic. Run them locally against a booted simulator (and the Mac):

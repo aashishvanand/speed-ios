@@ -64,6 +64,17 @@ final class TVRemoteUITests: XCTestCase {
         // A tvOS sheet is a ~620 pt card; full screen, rows get room for
         // every number side by side.
         XCTAssertGreaterThan(row.frame.width, 1000)
+
+        // Both charts, above the rows, each read as one summary.
+        for name in ["Speed over time", "Loaded Latency over time"] {
+            let chart = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+            XCTAssertTrue(chart.exists, name)
+            XCTAssertTrue(isFullyOnScreen(chart, of: app), name)
+        }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "History"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     func testLongPressDeletesARow() {
