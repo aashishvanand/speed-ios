@@ -177,9 +177,14 @@ struct TestModeTests {
         server.dropNextDownloads = 3
         let url = server.install()
         defer { StubServer.uninstall(url) }
-        let runner = SpeedTestRunner(config: config(url, cap: cap), timing: .stub, protocolClasses: [StubProtocol.self])
+        // The app's own stall limit: a CI simulator can pause for longer than
+        // the stub's 0.5 s right after a drop, which reads as a lost link.
+        var timing = SpeedTestRunner.Timing.stub
+        timing.stallSeconds = LossWatch.default.stallSeconds
+        let runner = SpeedTestRunner(config: config(url, cap: cap), timing: timing, protocolClasses: [StubProtocol.self])
         runner.start(mode: .light)
         #expect(await waitUntil(timeout: 20) { !runner.isRunning })
+        #expect(runner.phase == .finished)
         // Dropped requests are charged in full, so less than the cap is counted.
         let bytes = try #require(runner.result).download.bytes
         #expect(bytes > 0 && bytes < UInt64(cap))
