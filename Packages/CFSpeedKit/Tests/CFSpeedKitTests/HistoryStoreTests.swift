@@ -54,7 +54,7 @@ struct HistoryStoreTests {
             downloadMbps: 100, uploadMbps: 50, pingMs: 10, jitterMs: 1,
             ispName: "Test ISP", connectionType: .wiredEthernet,
             downloadLoadedLatencyMs: 20, uploadLoadedLatencyMs: 30,
-            colo: "SJC", city: "San Jose", bytesTransferred: 123
+            colo: "SJC", city: "San Jose", bytesTransferred: 123, placeName: "Attic"
         )
         HistoryStore.record(original, in: context)
         let csv = HistoryCSV.csv([original])
@@ -70,6 +70,7 @@ struct HistoryStoreTests {
         #expect(restored.first?.uploadLoadedLatencyMs == 30)
         #expect(restored.first?.city == "San Jose")
         #expect(restored.first?.bytesTransferred == 123)
+        #expect(restored.first?.placeName == "Attic")
     }
 
     @Test func undoSurvivesAHistoryThatFilledUpAgain() throws {
@@ -125,6 +126,12 @@ struct HistoryStoreTests {
         #expect(try dates() == [entry(0).date, entry(1).date])
 
         #expect(!HistoryStore.deleteAll(in: context))
+        #expect(try dates() == [entry(0).date, entry(1).date])
+
+        for row in try context.fetch(FetchDescriptor<TestHistoryEntry>()) {
+            #expect(!HistoryStore.rename(row, to: "Attic", in: context))
+            #expect(row.placeName == nil)
+        }
         #expect(try dates() == [entry(0).date, entry(1).date])
 
         #expect(!HistoryStore.restore([entry(2)], in: context))
@@ -220,6 +227,53 @@ struct HistoryStoreTests {
         #expect(entries.first?.uploadLoadedLatencyMs == 30)
         #expect(entries.first?.bytesTransferred == 300)
         #expect(entries.first?.testMode == .full)
+    }
+
+    /// The version with test modes but no place names.
+    @Test func migratesAVersionFourStore() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        do {
+            let v4 = Schema(versionedSchema: HistorySchemaV4.self)
+            let container = try ModelContainer(for: v4, configurations: ModelConfiguration(schema: v4, url: url, cloudKitDatabase: .none))
+            let context = ModelContext(container)
+            context.insert(HistorySchemaV4.TestHistoryEntry(
+                date: Date(timeIntervalSince1970: 1_000_000), downloadMbps: 250, uploadMbps: 50,
+                pingMs: 12, jitterMs: 2, ispName: "Legacy ISP", connectionType: .wifi, testMode: .light
+            ))
+            try context.save()
+        }
+        let container = try HistoryStore.open(at: url)
+        let entries = try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>())
+        #expect(entries.count == 1)
+        #expect(entries.first?.downloadMbps == 250)
+        #expect(entries.first?.testMode == .light)
+        #expect(entries.first?.placeName == nil)
+    }
+
+    @Test func renameTrimsSavesAndClears() throws {
+        let container = HistoryStore.previewContainer()
+        let context = container.mainContext
+        let row = entry(0)
+        HistoryStore.record(row, in: context)
+        func savedName() throws -> String? {
+            try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>()).first?.placeName
+        }
+        #expect(HistoryStore.rename(row, to: "  Living room\n", in: context))
+        #expect(try savedName() == "Living room")
+        #expect(HistoryStore.rename(row, to: String(repeating: "a", count: 500), in: context))
+        #expect(try savedName()?.count == HistoryStore.placeNameLimit)
+        #expect(HistoryStore.rename(row, to: "   ", in: context))
+        #expect(try savedName() == nil)
+    }
+
+    @Test func aDeletedRowCannotBeRenamed() throws {
+        let container = HistoryStore.previewContainer()
+        let row = entry(0)
+        HistoryStore.record(row, in: container.mainContext)
+        #expect(HistoryStore.delete([row], in: container.mainContext))
+        #expect(!HistoryStore.rename(row, to: "Attic", in: container.mainContext))
+        #expect(try count(ModelContext(container)) == 0)
     }
 
     @Test(arguments: TestMode.allCases)

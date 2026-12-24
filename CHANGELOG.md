@@ -31,6 +31,12 @@ store "What's New" text stays "First release."
   the end of the CSV export.
 - **The data warning is accurate on fast connections.** A full test uses about
   1 GB each way at 1 Gbps, and more above that; it used to say 1 GB at most.
+- **History shows a chart** of download and upload, or loaded latency, over
+  time. VoiceOver reads it as one summary with the range and trend.
+- **History can be filtered** by connection, network and test type. The filter
+  stays on until you change it. Export still includes every result.
+- **Results can be named**, such as "Living room". The name shows in History
+  and in a new `name` column at the end of the CSV export.
 - **Cancelling a test brings back the last result** instead of leaving an
   empty screen.
 - **Deleting a result from History can be undone** for a few seconds.

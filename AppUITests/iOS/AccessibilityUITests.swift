@@ -109,6 +109,88 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue((row.value as? String ?? "").contains("487 Mbps"))
     }
 
+    private func keepScreenshot(_ app: XCUIApplication, _ name: String) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    func testHistoryChartReadsAsOneSummary() {
+        let app = launch("history")
+        let chart = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Speed over time'"))
+        XCTAssertTrue(chart.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(chart.count, 1)
+        let value = chart.firstMatch.value as? String ?? ""
+        XCTAssertTrue(value.hasPrefix("9 results, "), value)
+        XCTAssertTrue(value.contains("Download between 186 Mbps and 942 Mbps"), value)
+        // No point is read by itself.
+        let points = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'varies between'"))
+        XCTAssertEqual(points.count, 0)
+        keepScreenshot(app, "History speed")
+
+        app.buttons["Loaded Latency"].tap()
+        let latency = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Loaded Latency over time'")).firstMatch
+        XCTAssertTrue(latency.waitForExistence(timeout: 5))
+        XCTAssertTrue((latency.value as? String ?? "").contains(" ms"))
+        keepScreenshot(app, "History latency")
+    }
+
+    func testHistoryFilterSurvivesClosingHistory() {
+        let app = launch("history")
+        let filter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 10))
+        XCTAssertEqual(filter.label, "Filter, All Results")
+        filter.tap()
+        let connection = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Connection'")).firstMatch
+        XCTAssertTrue(connection.waitForExistence(timeout: 5))
+        keepScreenshot(app, "History filter menu")
+        connection.tap()
+        let cellular = app.buttons["Cellular"]
+        XCTAssertTrue(cellular.waitForExistence(timeout: 5))
+        cellular.tap()
+
+        let wifi = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wi-Fi,'")).firstMatch
+        XCTAssertTrue(wifi.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(filter.label, "Filter, Cellular")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cellular,'")).firstMatch.exists)
+        keepScreenshot(app, "History filtered")
+
+        app.buttons["Done"].tap()
+        XCTAssertTrue(filter.waitForNonExistence(timeout: 5))
+        app.buttons["History"].tap()
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        XCTAssertEqual(filter.label, "Filter, Cellular")
+
+        filter.tap()
+        app.buttons["Show All Results"].tap()
+        XCTAssertTrue(wifi.waitForExistence(timeout: 5))
+    }
+
+    func testAResultCanBeNamed() {
+        let app = launch("history")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wi-Fi,'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Living room")
+        keepScreenshot(app, "Naming a result")
+        // Back without pressing Done on the keyboard: it still saves.
+        app.navigationBars["Result"].buttons["BackButton"].tap()
+        let named = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Living room, Wi-Fi'")).firstMatch
+        XCTAssertTrue(named.waitForExistence(timeout: 5))
+        XCTAssertTrue((named.value as? String ?? "").contains("487 Mbps"))
+        keepScreenshot(app, "Named row")
+    }
+
+    func testHistoryAtTheLargestTypeSize() {
+        let app = launch("history", typeSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        XCTAssertTrue(app.buttons["Filter, All Results"].waitForExistence(timeout: 10))
+        keepScreenshot(app, "History largest type")
+    }
+
     func testSwipeDeleteRemovesARowAndUndoRestoresIt() {
         let app = launch("history")
         // The seeded newest row is the only one carrying 487 Mbps.

@@ -13,7 +13,15 @@ struct HistoryView: View {
     /// Copies of the rows just deleted, while the undo banner is up.
     @State private var undoableEntries: [TestHistoryEntry] = []
     @State private var failedUndos = 0
+    // Kept in the app's settings, so filters survive closing History.
+    @AppStorage("historyConnection", store: ScreenshotDemo.settings) private var filterConnection: ConnectionType?
+    @AppStorage("historyISP", store: ScreenshotDemo.settings) private var filterISP: String?
+    @AppStorage("historyTestType", store: ScreenshotDemo.settings) private var filterTestMode: TestMode?
+    #if !os(tvOS)
+    @State private var chartMetric = HistoryChart.Metric.speed
+    #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControlEnabled
     private let health = HistoryHealth.shared
@@ -28,9 +36,17 @@ struct HistoryView: View {
                         description: Text("Run a speed test to see your history here.")
                     )
                 } else {
+                    let shown = entries.filter(filter.matches)
                     List {
                         Section {
-                            ForEach(entries) { entry in
+                            if !shown.isEmpty { charts(shown) }
+                            #if !os(tvOS)
+                            filterMenu
+                            #endif
+                        }
+                        Section {
+                            if shown.isEmpty { noMatches }
+                            ForEach(shown) { entry in
                                 NavigationLink {
                                     HistoryDetailView(entry: entry)
                                 } label: {
@@ -80,6 +96,13 @@ struct HistoryView: View {
                     Text("History")
                         .font(.title.bold())
                         .frame(maxWidth: .infinity)
+                        // Beside the title for the same reason, and not in
+                        // the list, where it would take the first focus from
+                        // the newest result.
+                        .overlay(alignment: .trailing) {
+                            if !entries.isEmpty { filterMenu }
+                        }
+                        .frame(maxWidth: 1200)
                         .padding(.bottom, 12)
                     #endif
                     healthBanner
@@ -119,12 +142,16 @@ struct HistoryView: View {
                 Button("Delete All", role: .destructive) { clearAll() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This can't be undone.")
+                if filter.isActive {
+                    Text("This includes results hidden by the filter. This can't be undone.")
+                } else {
+                    Text("This can't be undone.")
+                }
             }
             #if !os(tvOS)
-            // The rows themselves, not their count: at the retention limit a
+            // The rows themselves and their names, not their count: at the retention limit a
             // new result replaces the oldest and the count stays the same.
-            .task(id: entries.map(\.persistentModelID)) {
+            .task(id: entries.map { ExportedRow(id: $0.persistentModelID, placeName: $0.placeName) }) {
                 exportURL = try? writeCSVFile(named: "Edge Speed History.csv", HistoryCSV.csv(entries))
             }
             #endif
@@ -134,6 +161,130 @@ struct HistoryView: View {
         // screen reads through the rows.
         .background(Color.black.ignoresSafeArea())
         #endif
+    }
+
+    /// What can change about the export while History is open.
+    private struct ExportedRow: Equatable {
+        var id: PersistentIdentifier
+        var placeName: String?
+    }
+
+    // MARK: Chart and filters
+
+    @ViewBuilder
+    private func charts(_ shown: [TestHistoryEntry]) -> some View {
+        #if os(tvOS)
+        // Room for both, which saves a control to reach with the remote.
+        HStack(spacing: 48) {
+            ForEach(HistoryChart.Metric.allCases, id: \.self) { metric in
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(metric.name)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    HistoryChart(entries: shown, metric: metric)
+                }
+            }
+        }
+        #else
+        VStack(spacing: 12) {
+            Picker("Chart", selection: $chartMetric) {
+                ForEach(HistoryChart.Metric.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            HistoryChart(entries: shown, metric: chartMetric)
+        }
+        .padding(.vertical, 4)
+        #endif
+    }
+
+    private var filter: HistoryFilter {
+        HistoryFilter(connection: filterConnection, isp: filterISP, testMode: filterTestMode)
+    }
+
+    private func clearFilter() {
+        filterConnection = nil
+        filterISP = nil
+        filterTestMode = nil
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            Group {
+                Picker("Connection", selection: $filterConnection) {
+                    Text("Any Connection").tag(ConnectionType?.none)
+                    ForEach(connectionChoices, id: \.self) { Text($0.displayName).tag(ConnectionType?.some($0)) }
+                }
+                Picker("Network", selection: $filterISP) {
+                    Text("Any Network").tag(String?.none)
+                    ForEach(ispChoices, id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+                Picker("Test Type", selection: $filterTestMode) {
+                    Text("Any Test Type").tag(TestMode?.none)
+                    ForEach(testModeChoices, id: \.self) { Text(testTypeText($0)).tag(TestMode?.some($0)) }
+                }
+            }
+            // A submenu each, rather than every choice in one long list.
+            .pickerStyle(.menu)
+            if filter.isActive {
+                Button("Show All Results", action: clearFilter)
+            }
+        } label: {
+            #if os(iOS)
+            // The whole row opens the menu, not just the words in it.
+            // Stacked at sizes too large for one line.
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Filter", systemImage: "line.3.horizontal.decrease")
+                        Text(filterText).foregroundStyle(Color.secondary)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack {
+                        Label("Filter", systemImage: "line.3.horizontal.decrease")
+                        Spacer()
+                        Text(filterText)
+                            .foregroundStyle(Color.secondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+            }
+            .contentShape(.rect)
+            #else
+            Label("Filter: \(filterText)", systemImage: "line.3.horizontal.decrease")
+            #endif
+        }
+    }
+
+    private var filterText: String {
+        let parts = [filterConnection?.displayName, filterISP, filterTestMode.map(testTypeText)].compactMap { $0 }
+        return parts.isEmpty ? String(localized: "All Results") : parts.joined(separator: ", ")
+    }
+
+    // What the saved results contain, plus the current choice: its last
+    // result may be gone, and it still has to show as selected.
+    private var connectionChoices: [ConnectionType] {
+        Set(entries.map(\.connectionType) + [filterConnection].compactMap { $0 }).sorted { $0.displayName < $1.displayName }
+    }
+
+    private var ispChoices: [String] {
+        Set((entries.map(\.ispName) + [filterISP]).compactMap { $0 }.filter { !$0.isEmpty }).sorted()
+    }
+
+    private var testModeChoices: [TestMode] {
+        let present = Set(entries.map(\.testMode) + [filterTestMode].compactMap { $0 })
+        return TestMode.allCases.filter(present.contains)
+    }
+
+    private var noMatches: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("No results match the filter.")
+                .foregroundStyle(.secondary)
+            Button("Show All Results", action: clearFilter)
+        }
     }
 
     /// Edge Speed borrows Cloudflare's name and colour, so say plainly that
@@ -183,6 +334,10 @@ struct HistoryView: View {
 
     private func row(_ entry: TestHistoryEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let name = entry.placeName {
+                Text(name).font(.headline)
+            }
+
             // Connection and date side by side, stacked at large text sizes
             // rather than breaking words like "Ethernet" mid-word.
             ViewThatFits(in: .horizontal) {
@@ -338,7 +493,10 @@ struct HistoryView: View {
 
     private func clearAll() {
         // If the clear can't be saved, earlier deletes can still be undone.
-        if HistoryStore.deleteAll(in: modelContext) { undoableEntries = [] }
+        guard HistoryStore.deleteAll(in: modelContext) else { return }
+        undoableEntries = []
+        // Or it would hide the next result if that is on another network.
+        clearFilter()
     }
 }
 
@@ -347,6 +505,9 @@ struct HistoryView: View {
 /// CSV file of its own.
 private struct HistoryDetailView: View {
     let entry: TestHistoryEntry
+    @Environment(\.modelContext) private var modelContext
+    @State private var name = ""
+    @FocusState private var nameFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     /// Written once on appear; the share sheet hands this file over.
@@ -357,6 +518,16 @@ private struct HistoryDetailView: View {
 
     var body: some View {
         List {
+            Section {
+                TextField("Name", text: $name, prompt: Text("Such as Living room"))
+                    .focused($nameFocused)
+                    .submitLabel(.done)
+                    .onSubmit(saveName)
+            } header: {
+                Text("Name")
+            } footer: {
+                Text("Optional. Stored on this device only.")
+            }
             Section("Measurements") {
                 metricRow("Download", icon: "arrow.down.circle", value: SpeedFormat.text(entry.downloadMbps))
                 metricRow("Upload", icon: "arrow.up.circle", value: SpeedFormat.text(entry.uploadMbps))
@@ -406,12 +577,17 @@ private struct HistoryDetailView: View {
                 LabeledContent("Date", value: entry.date.formatted(date: .long, time: .shortened))
             }
         }
+        .onAppear { name = entry.placeName ?? "" }
+        .onChange(of: nameFocused) { _, focused in
+            if !focused { saveName() }
+        }
+        .onDisappear(perform: saveName)
         .navigationTitle("Result")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         #if !os(tvOS)
-        .task {
+        .task(id: entry.placeName) {
             exportURL = try? writeCSVFile(named: "Edge Speed Result.csv", HistoryCSV.csv([entry]))
         }
         .sheet(item: $shareCardData) { data in
@@ -433,6 +609,11 @@ private struct HistoryDetailView: View {
             }
         }
         #endif
+    }
+
+    /// If it can't be saved, History's banner says why.
+    private func saveName() {
+        HistoryStore.rename(entry, to: name, in: modelContext)
     }
 
     private var serverLocationText: String? {

@@ -4,10 +4,10 @@ import Foundation
 ///
 /// Oldest first, so a spreadsheet reads it as a timeline. Fields are escaped
 /// per RFC 4180, and free text that a spreadsheet would evaluate as a
-/// formula is neutralized first: ISP names come from Cloudflare's `/meta`,
-/// and a value like `=HYPERLINK(…)` must open as text, not run.
+/// formula is neutralized first: ISP names come from Cloudflare's `/meta`
+/// and place names are typed in, and a value like `=HYPERLINK(…)` must open as text, not run.
 public enum HistoryCSV {
-    public static let header = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp,download_loaded_latency_ms,upload_loaded_latency_ms,colo,city,bytes_transferred,video_streaming,online_gaming,video_chatting,test_type"
+    public static let header = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp,download_loaded_latency_ms,upload_loaded_latency_ms,colo,city,bytes_transferred,video_streaming,online_gaming,video_chatting,test_type,name"
 
     public static func csv(_ entries: [TestHistoryEntry]) -> String {
         csv(entries.map(Row.init))
@@ -33,6 +33,8 @@ public enum HistoryCSV {
         public var videoChatting: String?
         /// `TestMode` raw value.
         public var testType: String
+        /// The name the user gave the result.
+        public var placeName: String?
 
         public init(
             date: Date,
@@ -50,7 +52,8 @@ public enum HistoryCSV {
             videoStreaming: String? = nil,
             onlineGaming: String? = nil,
             videoChatting: String? = nil,
-            testType: String = TestMode.full.rawValue
+            testType: String = TestMode.full.rawValue,
+            placeName: String? = nil
         ) {
             self.date = date
             self.connection = connection
@@ -68,6 +71,7 @@ public enum HistoryCSV {
             self.onlineGaming = onlineGaming
             self.videoChatting = videoChatting
             self.testType = testType
+            self.placeName = placeName
         }
 
         init(_ entry: TestHistoryEntry) {
@@ -88,7 +92,8 @@ public enum HistoryCSV {
                 videoStreaming: quality?.videoStreaming.rawValue,
                 onlineGaming: quality?.onlineGaming.rawValue,
                 videoChatting: quality?.videoChatting.rawValue,
-                testType: entry.testMode.rawValue
+                testType: entry.testMode.rawValue,
+                placeName: entry.placeName
             )
         }
     }
@@ -115,6 +120,7 @@ public enum HistoryCSV {
                 text(row.onlineGaming ?? ""),
                 text(row.videoChatting ?? ""),
                 text(row.testType),
+                text(row.placeName ?? ""),
             ]
             lines.append(fields.map(escape).joined(separator: ","))
         }
