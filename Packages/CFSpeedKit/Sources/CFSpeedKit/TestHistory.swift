@@ -425,6 +425,11 @@ public enum HistoryStore {
         } catch {
             logger.error("Saving history failed: \(error.localizedDescription, privacy: .public)")
             HistoryHealth.shared.lastError = error.localizedDescription
+            // On OS 26, each failed save leaves a stale copy of every unsaved
+            // entry, which the next fetch returns as an extra row; fetches
+            // after that are right. Use up that one here, so the list never
+            // shows a result twice. OS 27 doesn't need this.
+            _ = try? context.fetch(FetchDescriptor<TestHistoryEntry>())
             return false
         }
     }
