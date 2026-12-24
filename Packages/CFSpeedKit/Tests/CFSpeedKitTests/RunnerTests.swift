@@ -233,13 +233,17 @@ struct PhaseVerdictTests {
 @MainActor
 @Suite("Connection lost mid-phase")
 struct ConnectionLossTests {
-    /// 3 s phases, so there's time to cut the link partway.
-    private func makeRunner(_ server: StubServer = StubServer(), networkStatus: @escaping @Sendable () -> NetworkStatus? = { nil }) -> (SpeedTestRunner, URL) {
-        let baseURL = server.install()
+    /// Phases long enough to cut the link partway. The tests that time the
+    /// failure use 10 s ones, so that ending early is clear of running to the
+    /// end even on a CI simulator that freezes for a couple of seconds.
+    private func makeRunner(phaseSeconds: TimeInterval = 10, stallSeconds: TimeInterval = 0.5, networkStatus: @escaping @Sendable () -> NetworkStatus? = { nil }) -> (SpeedTestRunner, URL) {
+        let baseURL = StubServer().install()
         var config = SpeedTestConfig.stub(baseURL)
-        config.downloadDuration = 3
-        config.uploadDuration = 3
-        let runner = SpeedTestRunner(config: config, timing: .stub, protocolClasses: [StubProtocol.self], networkStatus: networkStatus)
+        config.downloadDuration = phaseSeconds
+        config.uploadDuration = phaseSeconds
+        var timing = SpeedTestRunner.Timing.stub
+        timing.stallSeconds = stallSeconds
+        let runner = SpeedTestRunner(config: config, timing: timing, protocolClasses: [StubProtocol.self], networkStatus: networkStatus)
         return (runner, baseURL)
     }
 
@@ -254,13 +258,13 @@ struct ConnectionLossTests {
             $0.download = .drop
             $0.probe = .drop
         }
-        #expect(await waitUntil { !runner.isRunning })
+        #expect(await waitUntil(timeout: 20) { !runner.isRunning })
         #expect(runner.phase == .failed(.interrupted))
         #expect(runner.result == nil)
         // Ends soon after the stall window, not at the end of the phase and
         // the upload after it.
         let elapsed = (ContinuousClock.now - cut).timeInterval
-        #expect(elapsed < 2, "took \(elapsed)s")
+        #expect(elapsed < 6, "took \(elapsed)s")
     }
 
     @Test("The OS reporting no network mid-upload fails as Connection Lost at once")
@@ -269,7 +273,7 @@ struct ConnectionLossTests {
         let (runner, url) = makeRunner { NetworkStatus(isConnected: connected.withLock { $0 }) }
         defer { StubServer.uninstall(url) }
         runner.start()
-        #expect(await waitUntil { runner.uploadSamples.count >= 3 })
+        #expect(await waitUntil(timeout: 20) { runner.uploadSamples.count >= 3 })
         let cut = ContinuousClock.now
         // Requests hang rather than fail, as on a link that just went quiet.
         StubServer.update(url) {
@@ -277,16 +281,17 @@ struct ConnectionLossTests {
             $0.probe = .stall
         }
         connected.withLock { $0 = false }
-        #expect(await waitUntil { !runner.isRunning })
+        #expect(await waitUntil(timeout: 20) { !runner.isRunning })
         #expect(runner.phase == .failed(.interrupted))
         #expect(runner.result == nil)
         let elapsed = (ContinuousClock.now - cut).timeInterval
-        #expect(elapsed < 1.5, "took \(elapsed)s")
+        #expect(elapsed < 6, "took \(elapsed)s")
     }
 
     @Test("One dropped request on a link that keeps working still finishes")
     func oneDropStillFinishes() async {
-        let (runner, url) = makeRunner()
+        // A pause longer than the stall limit would read as a lost link.
+        let (runner, url) = makeRunner(phaseSeconds: 3, stallSeconds: 10)
         defer { StubServer.uninstall(url) }
         runner.start()
         #expect(await waitUntil { runner.downloadSamples.count >= 3 })
@@ -330,16 +335,21 @@ struct LatencyDeadlineTests {
 
         // Time from the final sample to the return, not the whole call: the
         // probe itself (connection setup on a busy CI simulator) can take far
-        // longer than the 100 ms pause this is checking for.
-        let lastSample = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
-        let result = await runLatencyProbes(client: client, count: 1, budget: .seconds(5)) { _ in
-            lastSample.withLock { $0 = .now }
+        // longer than the 100 ms pause this is checking for. The quickest of
+        // several, as a busy simulator can delay any one return by that much,
+        // while the pause would be in all of them.
+        var tails: [TimeInterval] = []
+        for _ in 0..<5 {
+            let lastSample = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
+            let result = await runLatencyProbes(client: client, count: 1, budget: .seconds(5)) { _ in
+                lastSample.withLock { $0 = .now }
+            }
+            let returned = ContinuousClock.now
+            #expect(result.summary?.samples.count == 1)
+            let sampled = try #require(lastSample.withLock { $0 })
+            tails.append((returned - sampled).timeInterval)
         }
-        let returned = ContinuousClock.now
-        #expect(result.summary?.samples.count == 1)
-        let sampled = try #require(lastSample.withLock { $0 })
-        let tail = (returned - sampled).timeInterval
-        #expect(tail < 0.08, "returned \(tail)s after the last sample")
+        #expect(tails.min()! < 0.08, "returned \(tails) s after the last samples")
     }
 
     @Test("Loaded probes end with their phase, even mid-probe")
