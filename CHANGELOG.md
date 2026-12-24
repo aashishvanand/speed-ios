@@ -27,6 +27,8 @@ store "What's New" text stays "First release."
 - **History export always includes the newest result.** With History open, a
   test that finished once 200 results were stored was missing from the file.
 - **Clear All reads correctly** when there is only one result.
+- **A result that couldn't be saved shows once in History.** On iOS, tvOS and
+  macOS 26 it could briefly appear twice.
 
 ### Mac
 
