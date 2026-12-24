@@ -163,6 +163,10 @@ struct HistoryView: View {
             }
             #endif
         }
+        #if !os(tvOS)
+        // The result it was for may since have made way for a newer one.
+        .onAppear { removeCSVFile(named: resultCSVName) }
+        #endif
         #if os(tvOS)
         // A tvOS full-screen cover is see-through; without this the result
         // screen reads through the rows.
@@ -521,7 +525,7 @@ private struct HistoryDetailView: View {
     @FocusState private var nameFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-    /// Written once on appear; the share sheet hands this file over.
+    /// Kept up to date with the name; the share sheet hands this file over.
     @State private var exportURL: URL?
     #if !os(tvOS)
     @State private var shareCardData: ShareCardData?
@@ -593,19 +597,19 @@ private struct HistoryDetailView: View {
             if !focused { saveName() }
         }
         .onDisappear(perform: saveName)
-        // Export doesn't take the focus away, so a name still being typed has
-        // to be saved for the file to include it.
-        .task(id: name) {
-            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-            HistoryStore.rename(entry, to: name, in: modelContext)
-        }
         .navigationTitle("Result")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         #if !os(tvOS)
-        .task(id: entry.placeName) {
-            exportURL = try? writeCSVFile(named: resultCSVName, HistoryCSV.csv([entry]))
+        // From the field, not the saved name: Export doesn't take the focus
+        // away, so the name can still be unsaved when it is tapped.
+        .onChange(of: name, initial: true) {
+            // A finished test can prune the row while this is open.
+            guard entry.modelContext != nil, !entry.isDeleted else { return }
+            let row = entry.copy()
+            row.placeName = HistoryStore.placeName(from: name)
+            exportURL = try? writeCSVFile(named: resultCSVName, HistoryCSV.csv([row]))
         }
         .sheet(item: $shareCardData) { data in
             ShareResultSheet(data: data)

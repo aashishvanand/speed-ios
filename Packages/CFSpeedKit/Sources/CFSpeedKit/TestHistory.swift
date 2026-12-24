@@ -572,6 +572,13 @@ public enum HistoryStore {
     /// Longest place name kept; the rest is cut off.
     static let placeNameLimit = 60
 
+    /// What typing `text` as a name stores: trimmed, cut at the limit, and
+    /// `nil` if that leaves nothing.
+    public static func placeName(from text: String) -> String? {
+        let name = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(placeNameLimit))
+        return name.isEmpty ? nil : name
+    }
+
     /// Names `entry`, or removes its name if `name` is blank, and reports
     /// whether that was saved. If it wasn't, the entry keeps its old name.
     ///
@@ -582,9 +589,8 @@ public enum HistoryStore {
     public static func rename(_ entry: TestHistoryEntry, to name: String, in context: ModelContext) -> Bool {
         // A finished test can prune the row while its detail screen is open.
         guard entry.modelContext != nil, !entry.isDeleted else { return false }
-        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(placeNameLimit))
         let old = entry.placeName
-        let new = trimmed.isEmpty ? nil : trimmed
+        let new = placeName(from: name)
         guard new != old else { return true }
         entry.placeName = new
         if save(context) { return true }

@@ -267,6 +267,12 @@ struct HistoryStoreTests {
         #expect(try savedName() == nil)
     }
 
+    @Test func aTypedNameIsTrimmedBeforeItIsCut() {
+        let letters = String(repeating: "a", count: HistoryStore.placeNameLimit)
+        #expect(HistoryStore.placeName(from: "   \(letters)bc ") == letters)
+        #expect(HistoryStore.placeName(from: " \n") == nil)
+    }
+
     @Test func aDeletedRowCannotBeRenamed() throws {
         let container = HistoryStore.previewContainer()
         let row = entry(0)
