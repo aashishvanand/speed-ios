@@ -151,6 +151,8 @@ struct HistoryView: View {
             #if !os(tvOS)
             // The rows themselves and their names, not their count: at the retention limit a
             // new result replaces the oldest and the count stays the same.
+            // Written when History is empty too, so that Clear All doesn't leave
+            // the cleared results behind in the file.
             .task(id: entries.map { ExportedRow(id: $0.persistentModelID, placeName: $0.placeName) }) {
                 exportURL = try? writeCSVFile(named: "Edge Speed History.csv", HistoryCSV.csv(entries))
             }
