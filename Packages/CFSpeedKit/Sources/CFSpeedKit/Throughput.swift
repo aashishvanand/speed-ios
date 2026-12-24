@@ -103,6 +103,7 @@ func runDownloadPhase(
     config: SpeedTestConfig,
     onMeta: @escaping @Sendable (NetworkMeta) -> Void,
     lossWatch: LossWatch = .default,
+    onTransfersFinished: @escaping @Sendable () -> Void = {},
     onTick: @escaping @Sendable (Double, UInt64) -> Void
 ) async -> PhaseOutcome {
     let metaCaptured = OneShot()
@@ -112,6 +113,7 @@ func runDownloadPhase(
         duration: config.downloadDuration,
         sampleInterval: config.sampleInterval,
         endsWithWorkers: budget != nil,
+        onWorkersFinished: onTransfersFinished,
         lossWatch: lossWatch,
         onTick: onTick
     ) { counter in
@@ -130,8 +132,8 @@ func runDownloadPhase(
                 onMeta(client.meta(from: response))
             }
             do {
-                defer { budget?.giveBack(granted: granted, moved: delegate.bytesMoved) }
                 let outcome = try await runTransfer(task, delegate: delegate)
+                budget?.giveBack(granted: granted, moved: outcome.bytesReceived)
                 if let status = outcome.rejectedStatus {
                     counter.recordRejection(status: status)
                     try? await Task.sleep(for: .milliseconds(100))
@@ -203,6 +205,7 @@ func runUploadPhase(
     client: CloudflareClient,
     config: SpeedTestConfig,
     lossWatch: LossWatch = .default,
+    onTransfersFinished: @escaping @Sendable () -> Void = {},
     onTick: @escaping @Sendable (Double, UInt64) -> Void
 ) async -> PhaseOutcome {
     // One zero-filled buffer shared by every request; each body is a
@@ -218,6 +221,7 @@ func runUploadPhase(
         duration: config.uploadDuration,
         sampleInterval: config.sampleInterval,
         endsWithWorkers: budget != nil,
+        onWorkersFinished: onTransfersFinished,
         lossWatch: lossWatch,
         onTick: onTick
     ) { counter in
@@ -227,7 +231,6 @@ func runUploadPhase(
                 requestBytes = budget.take(requestBytes)
                 if requestBytes == 0 { return }
             }
-            let granted = requestBytes
             var request = URLRequest(url: client.upURL())
             request.httpMethod = "POST"
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
@@ -236,7 +239,6 @@ func runUploadPhase(
             let started = ContinuousClock.now
             let delegate = TransferDelegate(direction: .upload(bodyLength: UInt64(body.count)), counter: counter)
             do {
-                defer { budget?.giveBack(granted: granted, moved: delegate.bytesMoved) }
                 let outcome = try await runTransfer(task, delegate: delegate)
                 if outcome.response?.isSuccess == true {
                     requestBytes = nextUploadRequestSize(
@@ -289,7 +291,8 @@ func nextTickOffset(after previous: TimeInterval, now: TimeInterval, interval: T
 /// worker — tearing in-flight transfers down mid-stream so the phase ends when
 /// its duration does, not when the slowest request finishes. With
 /// `endsWithWorkers`, it ends sooner if every worker returns by itself, which
-/// they do once their byte budget is spent.
+/// they do once their byte budget is spent; `onWorkersFinished` is called at
+/// that moment, ahead of the tick that ends the phase.
 ///
 /// Ticks are scheduled against absolute deadlines on a monotonic clock
 /// (`sleep(until:)`), so scheduling jitter never accumulates into drift, and
@@ -300,6 +303,7 @@ func measureThroughput(
     duration: TimeInterval,
     sampleInterval: TimeInterval,
     endsWithWorkers: Bool = false,
+    onWorkersFinished: @escaping @Sendable () -> Void = {},
     lossWatch: LossWatch,
     onTick: @escaping @Sendable (Double, UInt64) -> Void,
     worker: @escaping @Sendable (ByteCounter) async -> Void
@@ -313,14 +317,15 @@ func measureThroughput(
     counter.expectWorkers(concurrency)
 
     await withTaskGroup(of: Void.self) { group in
+        // Before the workers, so none can finish ahead of it.
+        let start = clock.now
         for _ in 0..<concurrency {
             group.addTask {
                 await worker(counter)
-                counter.workerFinished()
+                if counter.workerFinished(), endsWithWorkers { onWorkersFinished() }
             }
         }
 
-        let start = clock.now
         var tick: TimeInterval = 0
         var lastOffset: TimeInterval = 0
         var lastBytes: UInt64 = 0
@@ -342,7 +347,10 @@ func measureThroughput(
             }
             let offset = (now - start).timeInterval
             let elapsed = offset - lastOffset
-            guard elapsed > 0 else { continue }
+            guard elapsed > 0 else {
+                if reachedByteLimit { break }
+                continue
+            }
             let bytes = counter.closeTick()
             let delta = bytes >= lastBytes ? bytes - lastBytes : 0
             let mbps = (Double(delta) * 8.0) / elapsed / 1_000_000.0
@@ -350,7 +358,15 @@ func measureThroughput(
             lastBytes = bytes
             lastOffset = offset
             onTick(mbps, bytes)
-            if reachedByteLimit { break }
+            if reachedByteLimit {
+                // Dropped requests use up the budget too. If the last thing
+                // that happened was a drop, the link died; the test didn't
+                // complete.
+                if let error = counter.lastTransportError, error.at > counter.lastResponseAt ?? start {
+                    failure = error.failure == .dataNotAllowed ? .dataNotAllowed : .interrupted
+                }
+                break
+            }
             if delta > 0 { lastProgress = now }
             failure = lossWatch.failure(counter: counter, movedBytes: delta > 0, lastProgress: lastProgress, now: now)
             if failure != nil { break }

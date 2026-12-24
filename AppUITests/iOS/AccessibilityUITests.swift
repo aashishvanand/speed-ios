@@ -64,6 +64,9 @@ final class AccessibilityUITests: XCTestCase {
     func testOtherTestTypesAreLabelled() {
         var app = launch("result", extraArguments: ["-demoMode", "light"])
         XCTAssertTrue(app.staticTexts["Light test · Fast connections may read lower"].exists)
+        // Its headline can be an average, so it doesn't claim a percentile.
+        XCTAssertTrue(app.otherElements["Download"].exists)
+        XCTAssertFalse(app.otherElements["Download, 90th percentile"].exists)
         app = launch("result", extraArguments: ["-demoMode", "single_connection"])
         XCTAssertTrue(app.staticTexts["Single connection · Speed of one download or stream"].exists)
 

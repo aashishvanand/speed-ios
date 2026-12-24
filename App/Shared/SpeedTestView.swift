@@ -1066,7 +1066,8 @@ private struct HeroCard: View {
                     .textCase(.uppercase)
                     .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
 
-                if runner.phase == .finished {
+                // A light test on a fast link can report its average instead.
+                if runner.phase == .finished, runner.mode != .light {
                     Text("90th percentile")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -1088,7 +1089,7 @@ private struct HeroCard: View {
         case .connecting, .latency: return "Ping"
         case .download: return "Download"
         case .upload: return "Upload"
-        case .finished: return "Download, 90th percentile"
+        case .finished: return runner.mode == .light ? "Download" : "Download, 90th percentile"
         default: return "Speed"
         }
     }

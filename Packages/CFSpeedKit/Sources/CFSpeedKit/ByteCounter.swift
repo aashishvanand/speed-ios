@@ -127,10 +127,13 @@ final class ByteCounter: Sendable {
         state.withLock { $0.runningWorkers = count }
     }
 
-    func workerFinished() {
+    /// Returns true for the last worker.
+    func workerFinished() -> Bool {
         state.withLock {
             $0.runningWorkers -= 1
-            if $0.runningWorkers == 0 { $0.workersFinishedAt = .now }
+            guard $0.runningWorkers == 0 else { return false }
+            $0.workersFinishedAt = .now
+            return true
         }
     }
 
@@ -152,8 +155,10 @@ final class ByteCounter: Sendable {
 /// The bytes a phase may still move, shared by its workers.
 ///
 /// Workers take their share before a request goes out, so the requests in
-/// flight can never add up to more than the limit, then give back whatever
-/// the request didn't move.
+/// flight can never add up to more than the limit. A download that ends with
+/// a response gives back what it didn't move. Uploads and dropped requests
+/// give nothing back: when a connection drops, the server can have received
+/// up to about 2 MB that `didSendBodyData` never reported.
 final class ByteBudget: Sendable {
     /// Smallest share handed out while more than this is left, so the end of
     /// the budget doesn't turn into a long tail of tiny requests.
@@ -277,11 +282,6 @@ final class TransferDelegate: NSObject, URLSessionDataDelegate, Sendable {
         self.direction = direction
         self.counter = counter
         self.onResponse = onResponse
-    }
-
-    /// Body bytes this transfer has moved so far, however it ended.
-    var bytesMoved: UInt64 {
-        state.withLockUnchecked { $0.bytesSent + $0.bytesReceived }
     }
 
     /// Hands the delegate the continuation to resume once the task completes.

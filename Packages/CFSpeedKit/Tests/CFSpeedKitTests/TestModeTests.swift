@@ -72,6 +72,55 @@ struct ByteLimitedPhaseTests {
         #expect(abs(summary.meanMbps - average) < 0.001)
         #expect(summary.p90Mbps >= summary.meanMbps)
     }
+
+    @Test func aBudgetSpentOnDropsIsALostConnection() async {
+        let outcome = await measureThroughput(
+            concurrency: 1, duration: 5, sampleInterval: 0.1, endsWithWorkers: true,
+            lossWatch: LossWatch(), onTick: { _, _ in }
+        ) { counter in
+            counter.recordAccepted()
+            counter.add(1_000_000)
+            counter.recordTransportError(URLError(.networkConnectionLost))
+        }
+        #expect(outcome.measurementFailure == .interrupted)
+    }
+
+    @Test func aDropFollowedByAnAnswerStillCounts() async {
+        let outcome = await measureThroughput(
+            concurrency: 1, duration: 5, sampleInterval: 0.1, endsWithWorkers: true,
+            lossWatch: LossWatch(), onTick: { _, _ in }
+        ) { counter in
+            counter.recordTransportError(URLError(.networkConnectionLost))
+            counter.recordAccepted()
+            counter.add(1_000_000)
+        }
+        #expect(outcome.measurementFailure == nil)
+    }
+
+    /// Loaded-latency probes stop on this, so it can't wait for the tick.
+    @Test func saysWhenTransfersFinishBeforeTheNextTick() async {
+        let finished = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
+        _ = await measureThroughput(
+            concurrency: 2, duration: 5, sampleInterval: 1.5, endsWithWorkers: true,
+            onWorkersFinished: { finished.withLock { $0 = .now } },
+            lossWatch: LossWatch(), onTick: { _, _ in }
+        ) { $0.add(1_000) }
+        let ended = ContinuousClock.now
+        let at = finished.withLock { $0 }
+        #expect(at.map { (ended - $0).timeInterval > 0.5 } == true)
+    }
+
+    @Test("Workers that finish at once still end the phase", .timeLimit(.minutes(1)))
+    func instantWorkers() async {
+        for _ in 0..<20 {
+            let outcome = await measureThroughput(
+                concurrency: 6, duration: 2, sampleInterval: 0.05, endsWithWorkers: true,
+                lossWatch: LossWatch(), onTick: { _, _ in }
+            ) { $0.add(1_000) }
+            #expect(outcome.reachedByteLimit)
+            #expect(outcome.summary.bytes == 6_000)
+        }
+    }
 }
 
 @MainActor
@@ -131,7 +180,10 @@ struct TestModeTests {
         let runner = SpeedTestRunner(config: config(url, cap: cap), timing: .stub, protocolClasses: [StubProtocol.self])
         runner.start(mode: .light)
         #expect(await waitUntil(timeout: 20) { !runner.isRunning })
-        #expect(runner.result?.download.bytes == UInt64(cap))
+        // Dropped requests are charged in full, so less than the cap is counted.
+        let bytes = try #require(runner.result).download.bytes
+        #expect(bytes > 0 && bytes < UInt64(cap))
+        #expect((StubServer.current(url)?.requestedDownloadBytes ?? .max) <= cap)
     }
 
     @Test("A refused capped run still reports the refusal")

@@ -15,7 +15,8 @@ scoring.
 ## Features
 
 - **Fixed-duration phases.** Idle latency, then download and upload with
-  latency measured under load. A run takes the same time on any link.
+  latency measured under load. A full or single connection run takes
+  the same time on any link; a light one can end sooner.
 - **Live graph.** Throughput is sampled every 200 ms and drawn as the test runs.
 - **Network quality.** Video streaming, online gaming and video chatting are
   graded with the same thresholds speed.cloudflare.com uses.
@@ -52,7 +53,8 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
   or the gaps. speed.cloudflare.com reports a 90th percentile over per-request
   measurements for both, so results can differ.
 - **Light test.** The workers share a budget of 25 MB per phase and take from it
-  before each request, so requests in flight can't add up to more. The phase ends
+  before each request, so requests in flight can't add up to more. A dropped
+  request, or any upload, is charged in full. The phase ends
   when the budget is spent or after 8 s. When the budget ends it, upload is all
   bytes over the whole time, and download is never less than that, because so
   short a phase may have no steady part.

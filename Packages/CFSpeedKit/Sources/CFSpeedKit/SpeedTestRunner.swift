@@ -277,20 +277,22 @@ public final class SpeedTestRunner {
         defer { locationsTask.cancel() }
 
         phase = .download
-        async let downloadResult = runDownloadPhase(
-            client: client,
-            config: config,
-            onMeta: { meta in sink.yield(.headerMeta(meta)) },
-            lossWatch: lossWatch
-        ) { mbps, _ in
-            sink.yield(.download(mbps))
-        }
         let downloadProbes = Task {
             await runLoadedLatencyProbes(client: client, duration: config.downloadDuration) { ms in
                 sink.yield(.downloadLatency(ms))
             }
         }
         defer { downloadProbes.cancel() }
+        async let downloadResult = runDownloadPhase(
+            client: client,
+            config: config,
+            onMeta: { meta in sink.yield(.headerMeta(meta)) },
+            lossWatch: lossWatch,
+            // The link is idle from here, so later probes wouldn't be loaded ones.
+            onTransfersFinished: { downloadProbes.cancel() }
+        ) { mbps, _ in
+            sink.yield(.download(mbps))
+        }
         // Checked before waiting for the loaded probes: a phase that lost
         // its connection stops early, and the probes would otherwise run on
         // to the end of the phase. (The `defer` cancels them.)
@@ -305,22 +307,24 @@ public final class SpeedTestRunner {
             phase = .failed(failure)
             return
         }
-        // The link is idle once the byte limit ends a phase early, so later
-        // probes wouldn't be loaded ones.
-        if download.reachedByteLimit { downloadProbes.cancel() }
-        let dlLatency = await downloadProbes.value
+        let dlLatency = await Self.value(of: downloadProbes)
         guard isCurrent(id) else { return }
 
         phase = .upload
-        async let uploadResult = runUploadPhase(client: client, config: config, lossWatch: lossWatch) { mbps, _ in
-            sink.yield(.upload(mbps))
-        }
         let uploadProbes = Task {
             await runLoadedLatencyProbes(client: client, duration: config.uploadDuration) { ms in
                 sink.yield(.uploadLatency(ms))
             }
         }
         defer { uploadProbes.cancel() }
+        async let uploadResult = runUploadPhase(
+            client: client,
+            config: config,
+            lossWatch: lossWatch,
+            onTransfersFinished: { uploadProbes.cancel() }
+        ) { mbps, _ in
+            sink.yield(.upload(mbps))
+        }
         let upload = await uploadResult
         guard isCurrent(id) else { return }
 
@@ -328,8 +332,7 @@ public final class SpeedTestRunner {
             phase = .failed(failure)
             return
         }
-        if upload.reachedByteLimit { uploadProbes.cancel() }
-        let ulLatency = await uploadProbes.value
+        let ulLatency = await Self.value(of: uploadProbes)
         guard isCurrent(id) else { return }
 
         // Publish with whatever metadata has landed. Anything still in flight
@@ -361,6 +364,16 @@ public final class SpeedTestRunner {
         )
         latencyMs = idleLatency.avgMs
         phase = .finished
+    }
+
+    /// Waits for `probes`, cancelling them if the run is cancelled meanwhile:
+    /// they're a separate task, so that doesn't happen by itself.
+    private static func value(of probes: Task<LatencySummary?, Never>) async -> LatencySummary? {
+        await withTaskCancellationHandler {
+            await probes.value
+        } onCancel: {
+            probes.cancel()
+        }
     }
 
     /// Why a throughput phase can't stand as a measurement, or nil if it can.
