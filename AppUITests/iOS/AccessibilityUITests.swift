@@ -157,6 +157,25 @@ final class AccessibilityUITests: XCTestCase {
         keepScreenshot(app, "Both directions running")
     }
 
+    func testIPVersionsAreShown() {
+        for (demo, row) in [
+            ("none", "IP version, IPv4"),
+            ("both", "Using IPv4, IPv4 11 ms · IPv6 13 ms"),
+            ("ipv4", "Using IPv4, IPv4 11 ms · IPv6 not available"),
+        ] {
+            let app = launch("result", extraArguments: ["-demoIPVersions", demo])
+            XCTAssertTrue(app.staticTexts[row].exists, row)
+            if demo == "both" {
+                app.buttons["Options"].tap()
+                let toggle = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Compare IPv4 and IPv6 Latency'")).firstMatch
+                XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            } else if demo == "ipv4" {
+                app.swipeUp()
+                keepScreenshot(app, "IP versions")
+            }
+        }
+    }
+
     func testMapIsInvisibleToAccessibility() {
         // The colo map is decoration; the rows below it say the same in
         // words. Hidden elements contribute nothing to the tree.

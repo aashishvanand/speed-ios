@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ not available" : {
+
+    },
+    "%@ not measured" : {
+
+    },
     ", download loaded latency %@ milliseconds" : {
 
     },
@@ -85,6 +91,15 @@
           }
         }
       }
+    },
+    "Compare IPv4 and IPv6 Latency" : {
+
+    },
+    "IP version" : {
+
+    },
+    "Using %@" : {
+
     },
     "~%@ RPM est." : {
 

@@ -33,6 +33,9 @@ scoring.
   8 s of downloading and uploading together, and reports the latency meanwhile.
   Home links often struggle most then, as in a video call during a backup. Off
   by default, because it adds time and data.
+- **IPv4 and IPv6.** Each result shows which one the test used. Options →
+  Compare IPv4 and IPv6 Latency measures the idle latency over both, side by
+  side. Off by default. The comparison isn't kept in History.
 - **Local history.** The last 200 results, stored on the device only, with a
   chart of speed and loaded latency over time, filters by connection, network
   and test type, and an optional name for each result.
@@ -82,6 +85,12 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
   it. A light test skips it, to stay within its limit. If either
   direction is refused or dropped and hasn't recovered by the end, the result keeps its speeds and shows this
   latency as not measured.
+- **IPv4 and IPv6 latency.** The system picks the version for a normal request,
+  so the comparison opens one connection for each that allows only that version.
+  After the idle-latency probes, it sends 6 probes on each, taking turns, and
+  reports the medians. The whole step ends within about 4 s. A version that
+  can't connect shows as not available, and the test carries on. The version the
+  test itself used comes from the address in `/cdn-cgi/trace`.
 - **Jitter.** The mean absolute difference between consecutive idle-latency
   samples.
 - **Quality grades.** A direct port of the AIM scoring tables in
@@ -96,8 +105,8 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
 - Packet loss isn't measured. Cloudflare measures it over WebRTC through a TURN
   server, which this app doesn't use. The scoring treats it as 0, which is also
   what Cloudflare's engine does when it's unavailable.
-- One server per run: the data center Cloudflare's anycast routing picks. There's
-  no IPv4/IPv6 comparison.
+- One server per run: the data center Cloudflare's anycast routing picks.
+- The IPv4/IPv6 comparison covers idle latency only, not speed.
 
 ## Architecture
 
