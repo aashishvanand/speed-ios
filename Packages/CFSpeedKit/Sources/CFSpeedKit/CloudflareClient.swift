@@ -7,7 +7,11 @@ import os
 final class CloudflareClient: Sendable {
     let baseURL: URL
     let measId: String
-    let session: URLSession
+    /// Private so that every request goes through `perform`.
+    private let session: URLSession
+    /// Held to create a task or to invalidate the session, never both at once:
+    /// creating one in an invalidated session crashes the app.
+    private let isInvalidated = OSAllocatedUnfairLock(initialState: false)
 
     /// Wall-clock limit on each best-effort metadata call. These are
     /// decoration, so they must never be the thing a user waits on.
@@ -63,8 +67,43 @@ final class CloudflareClient: Sendable {
 
     /// URLSession retains itself until invalidated; a client lives for exactly
     /// one run, so the runner calls this when the run ends.
+    ///
+    /// Work the run has cancelled but not waited for may still be about to
+    /// make a request; `perform` refuses it from here on.
     func invalidate() {
-        session.invalidateAndCancel()
+        isInvalidated.withLock {
+            $0 = true
+            session.invalidateAndCancel()
+        }
+    }
+
+    /// Runs one request to completion through `delegate`. Cancelling the
+    /// surrounding task cancels the request mid-stream. Throws
+    /// `URLError.cancelled` if that, or `invalidate`, came first.
+    func perform<Delegate: RequestDelegate & URLSessionTaskDelegate>(_ delegate: Delegate, _ makeTask: @Sendable (URLSession) -> URLSessionTask) async throws -> Delegate.Outcome {
+        let cancellation = RequestCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let task = isInvalidated.withLock { isInvalidated -> URLSessionTask? in
+                    guard !isInvalidated, !cancellation.isCancelled else { return nil }
+                    // Before the task exists, so before anything can end it: a
+                    // completion with nothing attached would be lost, and the
+                    // caller would wait forever.
+                    delegate.attach(continuation)
+                    let task = makeTask(session)
+                    task.delegate = delegate
+                    return task
+                }
+                guard let task else {
+                    continuation.resume(throwing: URLError(.cancelled))
+                    return
+                }
+                cancellation.attach(task)
+                task.resume()
+            }
+        } onCancel: {
+            cancellation.cancel()
+        }
     }
 
     func downURL(bytes: Int) -> URL {
@@ -89,22 +128,12 @@ final class CloudflareClient: Sendable {
         request.timeoutInterval = Self.metadataTimeout
         let deadline = ContinuousClock.now + .seconds(Self.metadataTimeout)
         let limit = Self.maxMetadataBytes
-        let result = try? await withDeadline(deadline) { [session, request] () async throws -> Data? in
+        let result = try? await withDeadline(deadline) { [request] () async throws -> Data? in
             // A data task with a capping delegate, not `bytes(for:)`: AsyncBytes
             // resumes once per byte, which for tens of KB of /locations means
             // tens of thousands of hops on the cooperative pool while the idle
             // latency probes are being timed. See `TransferDelegate`.
-            let task = session.dataTask(with: request)
-            let delegate = CappedBodyDelegate(limit: limit)
-            task.delegate = delegate
-            return try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { continuation in
-                    delegate.attach(continuation)
-                    task.resume()
-                }
-            } onCancel: {
-                task.cancel()
-            }
+            try await self.perform(CappedBodyDelegate(limit: limit)) { $0.dataTask(with: request) }
         }
         return result ?? nil
     }
@@ -128,17 +157,8 @@ final class CloudflareClient: Sendable {
         // A data task with a capping delegate, not `data(for:)`: a `bytes=0`
         // reply should be empty, but `data(for:)` would buffer whatever a
         // misbehaving endpoint streams for the whole probe deadline.
-        let task = session.dataTask(with: request)
         let delegate = ProbeDelegate(limit: Self.maxProbeBodyBytes)
-        task.delegate = delegate
-        let response = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                delegate.attach(continuation)
-                task.resume()
-            }
-        } onCancel: {
-            task.cancel()
-        }
+        let response = try await perform(delegate) { [request] in $0.dataTask(with: request) }
         let elapsedNs = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
         // A fast 403 or 429 is not a round trip to a working edge.
         guard response.isSuccess else { throw HTTPStatusError(statusCode: response.statusCode) }
@@ -250,9 +270,47 @@ final class CloudflareClient: Sendable {
     }
 }
 
+/// A task delegate that hands its request's outcome to one waiting caller.
+/// Doesn't refine `URLSessionTaskDelegate` itself, which makes the linker warn
+/// in Intel builds (Xcode 27.3).
+protocol RequestDelegate: Sendable {
+    associatedtype Outcome: Sendable
+    /// `CloudflareClient.perform` calls this before the task exists, so it
+    /// always runs ahead of any callback.
+    func attach(_ continuation: CheckedContinuation<Outcome, Error>)
+}
+
+/// Passes a cancellation on to a request, whichever of the two comes first.
+private final class RequestCancellation: Sendable {
+    private struct State {
+        var isCancelled = false
+        var task: URLSessionTask?
+    }
+
+    private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
+
+    var isCancelled: Bool { state.withLockUnchecked { $0.isCancelled } }
+
+    func attach(_ task: URLSessionTask) {
+        let isCancelled = state.withLockUnchecked { state in
+            state.task = task
+            return state.isCancelled
+        }
+        if isCancelled { task.cancel() }
+    }
+
+    func cancel() {
+        let task = state.withLockUnchecked { state in
+            state.isCancelled = true
+            return state.task
+        }
+        task?.cancel()
+    }
+}
+
 /// Collects one small response body in memory, up to `limit` bytes. Resumes
 /// with nil, and stops reading, on a non-2xx status or a body over the limit.
-private final class CappedBodyDelegate: NSObject, URLSessionDataDelegate, Sendable {
+private final class CappedBodyDelegate: NSObject, URLSessionDataDelegate, RequestDelegate {
     private struct State {
         var continuation: CheckedContinuation<Data?, Error>?
         var data = Data()
@@ -266,7 +324,6 @@ private final class CappedBodyDelegate: NSObject, URLSessionDataDelegate, Sendab
         self.limit = limit
     }
 
-    /// Called before `resume()`, so it always runs ahead of any callback.
     func attach(_ continuation: CheckedContinuation<Data?, Error>) {
         state.withLockUnchecked { $0.continuation = continuation }
     }
@@ -315,7 +372,7 @@ private final class CappedBodyDelegate: NSObject, URLSessionDataDelegate, Sendab
 /// limit is cancelled once it passes it. Either way the response already
 /// arrived, so the probe resumes with it rather than with the cancellation
 /// error, and the caller decides what the status means.
-final class ProbeDelegate: NSObject, URLSessionDataDelegate, Sendable {
+final class ProbeDelegate: NSObject, URLSessionDataDelegate, RequestDelegate {
     private struct State {
         var continuation: CheckedContinuation<HTTPURLResponse, Error>?
         var response: HTTPURLResponse?
@@ -337,7 +394,6 @@ final class ProbeDelegate: NSObject, URLSessionDataDelegate, Sendable {
     /// Body bytes read before the probe finished or was cut short.
     var bodyBytesRead: Int { state.withLockUnchecked { $0.received } }
 
-    /// Called before `resume()`, so it always runs ahead of any callback.
     func attach(_ continuation: CheckedContinuation<HTTPURLResponse, Error>) {
         state.withLockUnchecked { $0.continuation = continuation }
     }

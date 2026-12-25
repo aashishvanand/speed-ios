@@ -124,7 +124,7 @@ func runDownloadPhase(
                 if requestBytes == 0 { return }
             }
             let granted = requestBytes
-            let task = client.session.dataTask(with: URLRequest(url: client.downURL(bytes: requestBytes)))
+            let request = URLRequest(url: client.downURL(bytes: requestBytes))
             let started = ContinuousClock.now
             let delegate = TransferDelegate(direction: .download, counter: counter) { response in
                 // Only a real answer's headers describe the edge we're testing.
@@ -132,7 +132,7 @@ func runDownloadPhase(
                 onMeta(client.meta(from: response))
             }
             do {
-                let outcome = try await runTransfer(task, delegate: delegate)
+                let outcome = try await client.perform(delegate) { $0.dataTask(with: request) }
                 budget?.giveBack(granted: granted, moved: outcome.bytesReceived)
                 if let status = outcome.rejectedStatus {
                     counter.recordRejection(status: status)
@@ -231,15 +231,15 @@ func runUploadPhase(
                 requestBytes = budget.take(requestBytes)
                 if requestBytes == 0 { return }
             }
-            var request = URLRequest(url: client.upURL())
-            request.httpMethod = "POST"
-            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            var upload = URLRequest(url: client.upURL())
+            upload.httpMethod = "POST"
+            upload.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            let request = upload
             let body = buffer.prefix(requestBytes)
-            let task = client.session.uploadTask(with: request, from: body)
             let started = ContinuousClock.now
             let delegate = TransferDelegate(direction: .upload(bodyLength: UInt64(body.count)), counter: counter)
             do {
-                let outcome = try await runTransfer(task, delegate: delegate)
+                let outcome = try await client.perform(delegate) { $0.uploadTask(with: request, from: body) }
                 if outcome.response?.isSuccess == true {
                     requestBytes = nextUploadRequestSize(
                         requested: requestBytes,

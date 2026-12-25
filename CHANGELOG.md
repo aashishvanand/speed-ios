@@ -18,6 +18,9 @@ store "What's New" text stays "First release."
   bodies gave a wrong speed or none at all.
 - **A test that moves almost no data says so.** It now ends with "Not Enough
   Data" instead of a 0 Mbps result.
+- **Cancelling a test right after starting it can't crash the app.** A request
+  that was just about to start could be made after the test had closed its
+  connection.
 
 ### App
 

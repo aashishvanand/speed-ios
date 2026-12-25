@@ -587,3 +587,55 @@ struct LatencyProbeTests {
         }
     }
 }
+
+/// Work a run has cancelled can still be about to make a request when the run
+/// invalidates its client. URLSession raises an exception for that, which
+/// would crash the test process rather than fail a test.
+@MainActor
+@Suite("Requests that come too late")
+struct LateRequestTests {
+    @Test func areRefusedOnceTheClientIsInvalidated() async {
+        let baseURL = StubServer().install()
+        defer { StubServer.uninstall(baseURL) }
+        let client = CloudflareClient(baseURL: baseURL, concurrency: 1, protocolClasses: [StubProtocol.self])
+        client.invalidate()
+        #expect(await client.fetchMetadata("meta") == nil)
+        await #expect(throws: URLError.self) { try await client.probeLatencyMs() }
+    }
+
+    /// Both ways a request can be ended, at any point around its start. One
+    /// that never returned would leave the run waiting forever.
+    @Test(arguments: [true, false])
+    func alwaysReturn(byInvalidating: Bool) async {
+        let baseURL = StubServer().install()
+        defer { StubServer.uninstall(baseURL) }
+        let returned = OSAllocatedUnfairLock(initialState: 0)
+        let attempts = 300
+        for attempt in 0..<attempts {
+            let client = CloudflareClient(baseURL: baseURL, concurrency: 1, protocolClasses: [StubProtocol.self])
+            let request = Task.detached {
+                _ = try? await client.probeLatencyMs()
+                returned.withLock { $0 += 1 }
+            }
+            for _ in 0..<(attempt % 10) { await Task.yield() }
+            if byInvalidating { client.invalidate() } else { request.cancel() }
+            Task.detached {
+                await request.value
+                client.invalidate()
+            }
+        }
+        #expect(await waitUntil(timeout: 20) { returned.withLock { $0 } == attempts })
+    }
+
+    @Test func areSafeWhenARunIsCancelledAsItStarts() async {
+        let baseURL = StubServer().install()
+        defer { StubServer.uninstall(baseURL) }
+        for attempt in 0..<300 {
+            let runner = SpeedTestRunner(config: .stub(baseURL), timing: .stub, protocolClasses: [StubProtocol.self])
+            runner.start()
+            for _ in 0..<(attempt % 12) { await Task.yield() }
+            runner.cancel()
+            #expect(runner.phase == .idle)
+        }
+    }
+}

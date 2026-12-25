@@ -250,7 +250,7 @@ struct TransferOutcome: Sendable {
 /// concurrently that pins every thread in the cooperative pool, so the sampling
 /// tick that drives the live graph never gets scheduled and the phase overruns
 /// its duration by an order of magnitude.
-final class TransferDelegate: NSObject, URLSessionDataDelegate, Sendable {
+final class TransferDelegate: NSObject, URLSessionDataDelegate, RequestDelegate {
     enum Direction: Sendable {
         case download
         /// `bodyLength` is the full upload size, used to credit bytes a 2xx
@@ -285,7 +285,6 @@ final class TransferDelegate: NSObject, URLSessionDataDelegate, Sendable {
     }
 
     /// Hands the delegate the continuation to resume once the task completes.
-    /// Called before `resume()`, so it always runs ahead of any callback.
     func attach(_ continuation: CheckedContinuation<TransferOutcome, Error>) {
         state.withLockUnchecked { $0.continuation = continuation }
     }
@@ -349,21 +348,5 @@ final class TransferDelegate: NSObject, URLSessionDataDelegate, Sendable {
         } else {
             continuation?.resume(returning: outcome)
         }
-    }
-}
-
-/// Runs a single transfer task to completion through a `TransferDelegate`.
-/// Honours task cancellation by cancelling the underlying transfer
-/// mid-stream, so a phase ends on its clock even when one body would take far
-/// longer than the phase.
-func runTransfer(_ task: URLSessionTask, delegate: TransferDelegate) async throws -> TransferOutcome {
-    task.delegate = delegate
-    return try await withTaskCancellationHandler {
-        try await withCheckedThrowingContinuation { continuation in
-            delegate.attach(continuation)
-            task.resume()
-        }
-    } onCancel: {
-        task.cancel()
     }
 }
