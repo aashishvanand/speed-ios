@@ -24,6 +24,13 @@ enum ScreenshotDemo {
     /// `-demoBothDirections YES` adds the phase that tests both at once to the
     /// made-up result and its row in History.
     static let hasBothDirections = UserDefaults.standard.bool(forKey: "demoBothDirections")
+    /// `-demoIPVersions both` adds the IPv4 and IPv6 comparison to the made-up
+    /// result; `-demoIPVersions ipv4` does so for a network without IPv6.
+    private static let ipVersions: IPVersionComparison? = switch UserDefaults.standard.string(forKey: "demoIPVersions") {
+    case "both": IPVersionComparison(ipv4Ms: 11.1, ipv6Ms: 13.2)
+    case "ipv4": IPVersionComparison(ipv4Ms: 11.1, ipv6Ms: nil)
+    default: nil
+    }
     #endif
 
     static var isActive: Bool { scene != nil }
@@ -129,7 +136,8 @@ enum ScreenshotDemo {
         downloadLoadedLatency: LatencySummary(samples: [18.2, 21.5, 19.8, 24.1, 20.3, 22.7, 19.1, 23.4, 20.9, 21.8]),
         upload: ThroughputSummary(bytes: 86_000_000, durationSeconds: 8, meanMbps: 92.4, medianMbps: 93.1, p25Mbps: 87.6, p75Mbps: 97.2, p90Mbps: 101.5),
         uploadLoadedLatency: LatencySummary(samples: [24.6, 27.9, 25.3, 29.8, 26.1, 28.4, 25.7, 27.2, 26.8, 30.1]),
-        bothDirections: hasBothDirections ? BothDirectionsResult(bytes: 410_000_000, loadedLatency: LatencySummary(samples: [58.4, 79.9, 91.3, 86.5, 88.1, 82.0, 84.4])) : nil
+        bothDirections: hasBothDirections ? BothDirectionsResult(bytes: 410_000_000, loadedLatency: LatencySummary(samples: [58.4, 79.9, 91.3, 86.5, 88.1, 82.0, 84.4])) : nil,
+        ipVersions: ipVersions
     )
 
     /// A plausible throughput trace: a TCP ramp-up, then noise around the peak.

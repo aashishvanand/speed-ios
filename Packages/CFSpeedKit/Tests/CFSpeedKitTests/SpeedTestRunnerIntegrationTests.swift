@@ -43,4 +43,13 @@ final class SpeedTestRunnerIntegrationTests: XCTestCase {
         print("Loaded latency: \(result.downloadLoadedLatency?.medianMs ?? -1) ms down, \(result.uploadLoadedLatency?.medianMs ?? -1) ms up, \(both.loadedLatency?.medianMs ?? -1) ms both (\(both.loadedLatency?.samples.count ?? 0) probes, \(both.bytes) bytes)")
         print("Download: \(result.download.meanMbps) Mbps, Upload: \(result.upload.meanMbps) Mbps, Latency: \(result.idleLatency.avgMs) ms, Colo: \(result.meta.colo ?? "?")")
     }
+
+    /// A few KB. Which versions answer depends on the network.
+    func testComparesIPVersionsAgainstRealEndpoint() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CF_SPEEDTEST_LIVE"] == "1", "set CF_SPEEDTEST_LIVE=1 to run live network test")
+        let started = ContinuousClock.now
+        let result = await IPVersionComparison.measure(baseURL: SpeedTestConfig.default.baseURL)
+        print("IPv4: \(result.ipv4Ms ?? -1) ms, IPv6: \(result.ipv6Ms ?? -1) ms in \((ContinuousClock.now - started).timeInterval) s")
+        XCTAssertTrue(result.ipv4Ms != nil || result.ipv6Ms != nil)
+    }
 }

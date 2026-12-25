@@ -40,9 +40,9 @@ final class TVRemoteUITests: XCTestCase {
     }
 
     func testResultFitsOnOneScreen() {
-        // With a plan set, both directions tested and a note under the title,
+        // With a plan set, both directions tested, IP versions compared and a note under the title,
         // so everything optional is on screen too.
-        let app = launch("result", extraArguments: ["-planDownloadMbps", "500", "-planUploadMbps", "100", "-demoMode", "single_connection", "-demoBothDirections", "YES"])
+        let app = launch("result", extraArguments: ["-planDownloadMbps", "500", "-planUploadMbps", "100", "-demoMode", "single_connection", "-demoBothDirections", "YES", "-demoIPVersions", "ipv4"])
         XCTAssertTrue(app.staticTexts["Single connection · Speed of one download or stream"].exists)
 
         // Three columns: the numbers, the network cards, then latency, with
@@ -55,6 +55,11 @@ final class TVRemoteUITests: XCTestCase {
             XCTAssertTrue(isFullyOnScreen(element, of: app), "\(card) must fit on screen without scrolling (frame \(element.frame))")
         }
         XCTAssertTrue(isOnScreen(app.buttons["Test Again"], of: app))
+        XCTAssertTrue(app.staticTexts["Using IPv4, IPv4 11 ms · IPv6 not available"].exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Full result"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     func testHistoryOpensFullScreen() {

@@ -40,6 +40,9 @@ store "What's New" text stays "First release."
   bufferbloat grade when it's the worst, and shows in History, on shared images
   and in a new column at the end of the CSV export. Off by default, because it
   adds time and data. Light tests leave it out.
+- **IPv4 and IPv6.** Results show which one the test used. Options → Compare
+  IPv4 and IPv6 Latency measures both and shows them side by side; on a network
+  with only one, the other shows as not available. Off by default.
 - **Results say which kind of test they came from**, on the result screen, in
   History, on shared images, in Shortcuts and in a new `test_type` column in
   the CSV export.

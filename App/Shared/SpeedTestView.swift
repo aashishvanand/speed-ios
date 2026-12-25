@@ -32,6 +32,9 @@ struct SpeedTestView: View {
     /// Whether those tests add the phase that downloads and uploads at once.
     /// Off by default, because it adds 8 s and as much data again.
     @AppStorage("testsBothDirections") private var testsBothDirections = false
+    /// Whether those tests also measure latency over IPv4 and over IPv6. Off
+    /// by default: it can add up to 4 s, and few people need it.
+    @AppStorage("comparesIPVersions") private var comparesIPVersions = false
     /// A full test on a link the OS flags as costing money or being kept
     /// down (cellular, a hotspot, Low Data Mode) moves as much data as the
     /// link can carry. Auto-start already refuses those links; this is the
@@ -65,7 +68,7 @@ struct SpeedTestView: View {
     /// the network path is known.
     @State private var didConsiderAutoStart = false
     /// The kind of run cut short by backgrounding, to pick back up on return.
-    @State private var interruptedRun: (mode: TestMode, bothDirections: Bool)?
+    @State private var interruptedRun: (mode: TestMode, bothDirections: Bool, comparingIPVersions: Bool)?
     /// Width of the scrollable area, which decides between one and two columns.
     @State private var availableWidth: CGFloat = 0
     /// Height of the header, so the second column's cards can start level
@@ -167,7 +170,7 @@ struct SpeedTestView: View {
                 isPresented: $confirmingMeteredStart,
                 titleVisibility: .visible
             ) {
-                Button("Light Test") { runner.start(mode: .light) }
+                Button("Light Test") { runner.start(mode: .light, comparingIPVersions: comparesIPVersions) }
                 switch testMode {
                 case .full: Button("Full Test") { startChosenTest() }
                 case .singleConnection: Button("Single Connection Test") { startChosenTest() }
@@ -275,7 +278,7 @@ struct SpeedTestView: View {
                   startsAutomatically, connectivity.allowsAutomaticTest, acknowledgedPrivacy,
                   !ScreenshotDemo.isActive else { return }
             // The same kind of test as the one that failed.
-            runner.start(mode: runner.mode, bothDirections: runner.includesBothDirections)
+            runner.start(mode: runner.mode, bothDirections: runner.includesBothDirections, comparingIPVersions: runner.comparesIPVersions)
         }
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {
@@ -288,7 +291,7 @@ struct SpeedTestView: View {
                 #if !os(macOS)
                 if runner.isRunning {
                     // Read first: cancelling brings back the last result's mode.
-                    interruptedRun = (runner.mode, runner.includesBothDirections)
+                    interruptedRun = (runner.mode, runner.includesBothDirections, runner.comparesIPVersions)
                     runner.cancel()
                 }
                 #endif
@@ -300,7 +303,7 @@ struct SpeedTestView: View {
                 if let run = interruptedRun {
                     interruptedRun = nil
                     if startsAutomatically, connectivity.allowsAutomaticTest {
-                        runner.start(mode: run.mode, bothDirections: run.bothDirections)
+                        runner.start(mode: run.mode, bothDirections: run.bothDirections, comparingIPVersions: run.comparingIPVersions)
                     }
                 }
             default:
@@ -413,7 +416,7 @@ struct SpeedTestView: View {
         // On tvOS this column is full, so the plan sits under latency.
         planSection(result)
         #endif
-        serverSection(result.meta)
+        serverSection(result.meta, ipVersions: result.ipVersions)
     }
 
     /// Tells VoiceOver what the run is doing at each step — but not the 5 Hz
@@ -492,6 +495,7 @@ struct SpeedTestView: View {
             // A light test leaves it out to keep to its limit.
             Toggle("Also Test Both Directions at Once", isOn: $testsBothDirections)
                 .disabled(!testMode.allowsBothDirections)
+            Toggle("Compare IPv4 and IPv6 Latency", isOn: $comparesIPVersions)
             Toggle("Start Tests Automatically", isOn: $startsAutomatically)
             Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
             Button("Plan Speed…") { showPlanSettings = true }
@@ -688,7 +692,7 @@ struct SpeedTestView: View {
 
     // MARK: - Server location
 
-    private func serverSection(_ meta: NetworkMeta) -> some View {
+    private func serverSection(_ meta: NetworkMeta, ipVersions: IPVersionComparison?) -> some View {
         card(title: "Server Location") {
             VStack(spacing: 10) {
                 #if !os(tvOS)
@@ -717,6 +721,16 @@ struct SpeedTestView: View {
                     Divider()
                     ipRow(ip)
                 }
+                if let ipVersions {
+                    Divider()
+                    infoRow(
+                        label: meta.ipVersion.map { String(localized: "Using \($0.displayName)") } ?? String(localized: "IP version"),
+                        value: comparisonText(ipVersions, used: meta.ipVersion)
+                    )
+                } else if let version = meta.ipVersion {
+                    Divider()
+                    infoRow(label: String(localized: "IP version"), value: version.displayName)
+                }
             }
         }
     }
@@ -740,6 +754,19 @@ struct SpeedTestView: View {
         // it into the label there ("Your IP, Hidden").
         .accessibilityLabelAndValue(String(localized: "Your IP"), revealsIP ? ip : String(localized: "Hidden"))
         .accessibilityHint(revealsIP ? "Hides the address" : "Shows the address")
+    }
+
+    /// Both latencies in one row, because on a TV the card has room for one.
+    private func comparisonText(_ comparison: IPVersionComparison, used: IPVersion?) -> String {
+        // The test itself got through, so this says nothing about the network.
+        if comparison.ipv4Ms == nil, comparison.ipv6Ms == nil { return String(localized: "Not measured") }
+        func text(_ version: IPVersion, _ ms: Double?) -> String {
+            if let ms { return "\(version.displayName) \(SpeedFormat.number(ms, fractionDigits: 0)) ms" }
+            // The test just used this one, so it does work here.
+            if version == used { return String(localized: "\(version.displayName) not measured") }
+            return String(localized: "\(version.displayName) not available")
+        }
+        return "\(text(.v4, comparison.ipv4Ms)) · \(text(.v6, comparison.ipv6Ms))"
     }
 
     private func networkText(_ meta: NetworkMeta) -> String {
@@ -932,7 +959,7 @@ struct SpeedTestView: View {
 
     /// Starts the kind of test chosen under Options.
     private func startChosenTest() {
-        runner.start(mode: testMode, bothDirections: testsBothDirections)
+        runner.start(mode: testMode, bothDirections: testsBothDirections, comparingIPVersions: comparesIPVersions)
     }
 
     /// A deliberate tap bypasses every automatic-start guard, so metered

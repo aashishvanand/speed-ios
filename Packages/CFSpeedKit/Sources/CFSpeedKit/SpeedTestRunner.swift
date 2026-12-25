@@ -22,6 +22,8 @@ public final class SpeedTestRunner {
     /// Whether the current run, or the one whose result is showing, has the
     /// phase that tests both directions at once.
     public private(set) var includesBothDirections = false
+    /// Whether that run also compares IPv4 and IPv6.
+    public private(set) var comparesIPVersions = false
     /// True when `.finished` was reached by cancelling a newer run, so
     /// `result` is the earlier one shown again rather than a new measurement
     /// to save or announce.
@@ -53,6 +55,8 @@ public final class SpeedTestRunner {
     /// Where phases read the OS's network status. `nil` watches the real
     /// path for the length of each run; tests pass their own.
     private let networkStatus: (@Sendable () -> NetworkStatus?)?
+    /// Tests pass their own, because it doesn't go through a stubbed session.
+    private let measureIPVersions: @Sendable (URL) async -> IPVersionComparison
 
     /// Engine timings that tests shrink. Production always uses `.default`.
     struct Timing: Sendable {
@@ -111,18 +115,22 @@ public final class SpeedTestRunner {
     /// Test hook: shorter timings, a session routed through stub protocols,
     /// and a fake network status (none by default, so tests don't depend on
     /// the machine's real network).
-    init(config: SpeedTestConfig, timing: Timing, protocolClasses: [AnyClass]?, networkStatus: (@Sendable () -> NetworkStatus?)? = { nil }) {
+    init(config: SpeedTestConfig, timing: Timing, protocolClasses: [AnyClass]?, networkStatus: (@Sendable () -> NetworkStatus?)? = { nil }, measureIPVersions: @escaping @Sendable (URL) async -> IPVersionComparison = { await IPVersionComparison.measure(baseURL: $0) }) {
         self.config = config.sanitized()
         self.timing = timing
         self.networkStatus = networkStatus
+        self.measureIPVersions = measureIPVersions
         self.makeClient = { config in
             CloudflareClient(baseURL: config.baseURL, concurrency: config.concurrency, protocolClasses: protocolClasses)
         }
     }
 
-    /// - Parameter bothDirections: Adds a phase that downloads and uploads at
-    ///   once. Ignored for modes that don't allow it.
-    public func start(mode: TestMode = .full, bothDirections: Bool = false) {
+    /// - Parameters:
+    ///   - bothDirections: Adds a phase that downloads and uploads at once.
+    ///     Ignored for modes that don't allow it.
+    ///   - comparingIPVersions: Also measures unloaded latency over IPv4 and
+    ///     over IPv6.
+    public func start(mode: TestMode = .full, bothDirections: Bool = false, comparingIPVersions: Bool = false) {
         if phase == .finished, let result {
             lastFinishedRun = FinishedRun(
                 result: result,
@@ -139,6 +147,7 @@ public final class SpeedTestRunner {
         result = nil
         self.mode = mode
         includesBothDirections = bothDirections && mode.allowsBothDirections
+        comparesIPVersions = comparingIPVersions
         isShowingPreviousResult = false
         meta = NetworkMeta()
         fetchedMeta = NetworkMeta()
@@ -156,7 +165,7 @@ public final class SpeedTestRunner {
         phase = .connecting
         let id = currentRunID
         let bothDirections = includesBothDirections
-        runTask = Task { await run(id: id, mode: mode, bothDirections: bothDirections) }
+        runTask = Task { await run(id: id, mode: mode, bothDirections: bothDirections, comparingIPVersions: comparingIPVersions) }
     }
 
     /// Stops the current run immediately and shows the last finished run
@@ -171,6 +180,7 @@ public final class SpeedTestRunner {
         result = last.result
         mode = last.result.mode
         includesBothDirections = last.result.bothDirections != nil
+        comparesIPVersions = last.result.ipVersions != nil
         meta = last.result.meta
         downloadMbps = last.downloadMbps
         uploadMbps = last.uploadMbps
@@ -205,6 +215,7 @@ public final class SpeedTestRunner {
         self.result = result
         self.mode = result?.mode ?? .full
         self.includesBothDirections = phase == .bothDirections || result?.bothDirections != nil
+        self.comparesIPVersions = result?.ipVersions != nil
         self.isShowingPreviousResult = false
         self.meta = result?.meta ?? NetworkMeta()
         self.downloadSamples = downloadSamples
@@ -238,7 +249,7 @@ public final class SpeedTestRunner {
         case headerMeta(NetworkMeta)
     }
 
-    private func run(id: Int, mode: TestMode, bothDirections: Bool) async {
+    private func run(id: Int, mode: TestMode, bothDirections: Bool, comparingIPVersions: Bool) async {
         // Cancelled before it even started: touch nothing.
         guard isCurrent(id) else { return }
         let config = config.applying(mode)
@@ -283,6 +294,14 @@ public final class SpeedTestRunner {
         guard let idleLatency = idleProbe.summary else {
             phase = .failed(idleProbe.failure ?? .unreachable)
             return
+        }
+
+        // While the link is still idle. Never fails the run: a network with
+        // only one version is a normal one.
+        var ipVersions: IPVersionComparison?
+        if comparingIPVersions {
+            ipVersions = await measureIPVersions(config.baseURL)
+            guard isCurrent(id) else { return }
         }
 
         // The colo list is the largest metadata body (tens of KB), so it
@@ -388,7 +407,8 @@ public final class SpeedTestRunner {
             downloadLoadedLatency: dlLatency,
             upload: upload.summary,
             uploadLoadedLatency: ulLatency,
-            bothDirections: bothDirectionsResult
+            bothDirections: bothDirectionsResult,
+            ipVersions: ipVersions
         )
         latencyMs = idleLatency.avgMs
         phase = .finished

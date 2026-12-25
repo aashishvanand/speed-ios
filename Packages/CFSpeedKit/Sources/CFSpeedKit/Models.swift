@@ -419,6 +419,8 @@ public struct TestResult: Sendable, Equatable {
     public var uploadLoadedLatency: LatencySummary?
     /// `nil` when the run didn't include the phase that tests both at once.
     public var bothDirections: BothDirectionsResult?
+    /// `nil` when the run didn't compare them.
+    public var ipVersions: IPVersionComparison?
     /// Cloudflare's grades, which take loaded latency from the download and
     /// upload phases only, so they compare between runs with and without
     /// `bothDirections`.
@@ -471,7 +473,7 @@ public struct TestResult: Sendable, Equatable {
         return loadedMedians.max().map { max(0, $0 - idleMedianMs) }
     }
 
-    public init(date: Date = .now, mode: TestMode = .full, meta: NetworkMeta, idleLatency: LatencySummary, download: ThroughputSummary, downloadLoadedLatency: LatencySummary?, upload: ThroughputSummary, uploadLoadedLatency: LatencySummary?, bothDirections: BothDirectionsResult? = nil) {
+    public init(date: Date = .now, mode: TestMode = .full, meta: NetworkMeta, idleLatency: LatencySummary, download: ThroughputSummary, downloadLoadedLatency: LatencySummary?, upload: ThroughputSummary, uploadLoadedLatency: LatencySummary?, bothDirections: BothDirectionsResult? = nil, ipVersions: IPVersionComparison? = nil) {
         self.date = date
         self.mode = mode
         self.meta = meta
@@ -481,6 +483,7 @@ public struct TestResult: Sendable, Equatable {
         self.upload = upload
         self.uploadLoadedLatency = uploadLoadedLatency
         self.bothDirections = bothDirections
+        self.ipVersions = ipVersions
 
         let loadedLatencyIncrease = Self.loadedLatencyIncreaseMs(
             idleMedianMs: idleLatency.medianMs,
