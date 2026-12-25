@@ -177,8 +177,10 @@ extension SpeedTestRunner.Timing {
 }
 
 /// Polls `condition` on the main actor until it holds or `timeout` passes.
+/// The default is long because a CI simulator can take over 10 s to finish a
+/// run that takes 3 s on a Mac. It only costs time when a test fails.
 @MainActor
-func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) async -> Bool {
+func waitUntil(timeout: TimeInterval = 30, _ condition: () -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + .seconds(timeout)
     while ContinuousClock.now < deadline {
         if condition() { return true }

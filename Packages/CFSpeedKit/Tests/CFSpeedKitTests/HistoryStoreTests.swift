@@ -478,9 +478,8 @@ struct HistoryStoreTests {
         #expect(try Data(contentsOf: copy) == damaged)
     }
 
-    /// Moving a damaged store aside replaces the earlier copy, so that copy's
-    /// results have to be read first.
-    @Test func bringsBackACopyBeforeADamagedStoreReplacesIt() throws {
+    /// A store that fails must not cost the results in an earlier copy.
+    @Test func bringsBackACopyWhenTheStoreIsDamagedToo() throws {
         let url = try temporaryStoreURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         try moveAsideStore(at: url, holding: [entry(1)])
@@ -489,8 +488,81 @@ struct HistoryStoreTests {
 
         let container = try #require(HistoryStore.openRecovering(at: url))
         #expect(try dates(container) == [1])
-        #expect(try Data(contentsOf: URL(fileURLWithPath: url.path + ".unreadable")) == damaged)
-        // None of the earlier copy's files are left to be mixed with it.
-        #expect(!FileManager.default.fileExists(atPath: url.path + "-wal.unreadable"))
+        #expect(!hasCopy(of: url))
+        #expect(try Data(contentsOf: URL(fileURLWithPath: url.path + ".unreadable2")) == damaged)
+        #expect(HistoryHealth.shared.didResetUnreadableStore)
+    }
+
+    /// The earlier copy may be from a newer build, which can still read it.
+    @Test func keepsAnUnreadableCopyWhenTheStoreIsDamagedToo() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let copies = [".unreadable", ".unreadable2"].map { URL(fileURLWithPath: url.path + $0) }
+        try Data("first".utf8).write(to: copies[0])
+        for damaged in ["second", "third"] {
+            try Data(damaged.utf8).write(to: url)
+            let container = try #require(HistoryStore.openRecovering(at: url))
+            #expect(try dates(container) == [])
+            #expect(try copies.map { try String(contentsOf: $0, encoding: .utf8) } == ["first", damaged])
+            withExtendedLifetime(container) {}
+        }
+    }
+
+    @Test func bringsBackBothCopies() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try moveAsideStore(at: url, holding: [entry(1)])
+        try moveAsideStore(at: url, holding: [entry(2)])
+        #expect(FileManager.default.fileExists(atPath: url.path + ".unreadable2"))
+        let container = try #require(HistoryStore.openRecovering(at: url))
+        #expect(try dates(container) == [1, 2])
+        #expect(!hasCopy(of: url))
+        #expect(!FileManager.default.fileExists(atPath: url.path + ".unreadable2"))
+    }
+
+    /// Results that couldn't be saved must not show, or deleting one would
+    /// last only until the copy is read again.
+    @Test func keepsTheCopyWhenItsResultsCannotBeSaved() throws {
+        let url = try temporaryStoreURL()
+        defer {
+            HistoryHealth.shared.lastError = nil
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        }
+        let limit = HistoryStore.retentionLimit
+        try moveAsideStore(at: url, holding: [entry(Double(limit))])
+        do {
+            let context = ModelContext(try HistoryStore.open(at: url))
+            for offset in 0..<limit { context.insert(entry(Double(offset))) }
+            try context.save()
+        }
+        do {
+            let readOnly = try ModelContainer(
+                for: HistoryStore.schema,
+                configurations: ModelConfiguration(schema: HistoryStore.schema, url: url, allowsSave: false, cloudKitDatabase: .none)
+            )
+            HistoryStore.bringBackCopies(of: url, into: readOnly.mainContext)
+            #expect(hasCopy(of: url))
+            #expect(HistoryHealth.shared.lastError != nil)
+            // As it was: the new one isn't in, and the oldest isn't out.
+            let shown = try readOnly.mainContext.fetch(FetchDescriptor<TestHistoryEntry>()).map(\.date).sorted()
+            #expect(shown == (0..<limit).map { entry(Double($0)).date })
+        }
+        let container = try #require(HistoryStore.openRecovering(at: url))
+        #expect(try dates(container) == (1...limit).map(Double.init))
+        #expect(!hasCopy(of: url))
+    }
+
+    @Test func deleteAllAlsoDeletesTheCopies() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let container = try HistoryStore.open(at: url)
+        for name in [".unreadable", "-wal.unreadable", ".unreadable2"] {
+            try Data("not a database".utf8).write(to: URL(fileURLWithPath: url.path + name))
+        }
+        HistoryStore.record(entry(1), in: container.mainContext)
+        #expect(HistoryStore.deleteAll(in: container.mainContext))
+        let left = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        #expect(left.filter { $0.contains("unreadable") } == [])
+        #expect(try dates(container) == [])
     }
 }
