@@ -474,17 +474,29 @@ public enum HistoryStore {
 
     /// Opens the store at `url`. If that fails, moves its files aside and
     /// tries once more with an empty store. Nil if both attempts fail.
+    ///
+    /// Either way, results in a copy moved aside earlier are added back if
+    /// this build can read them. An older build can't open a newer build's
+    /// store and moves it aside, so without this, going back to an older build
+    /// and then updating again would lose the results.
     @MainActor
     static func openRecovering(at url: URL) -> ModelContainer? {
         do {
-            return try open(at: url)
+            let container = try open(at: url)
+            if let entries = entriesMovedAside(from: url), add(entries, to: container.mainContext) {
+                removeMovedAside(from: url)
+            }
+            return container
         } catch {
             logger.error("Opening history store failed, moving it aside: \(error.localizedDescription, privacy: .public)")
         }
+        // Read first, because moving this store aside replaces that copy.
+        let entries = entriesMovedAside(from: url) ?? []
         moveAside(storeAt: url)
         do {
             let container = try open(at: url)
             HistoryHealth.shared.didResetUnreadableStore = true
+            add(entries, to: container.mainContext)
             return container
         } catch {
             logger.error("Recreating history store failed, using in-memory store: \(error.localizedDescription, privacy: .public)")
@@ -497,11 +509,13 @@ public enum HistoryStore {
     /// without it piling up.
     static func moveAside(storeAt url: URL) {
         let fileManager = FileManager.default
-        for suffix in ["", "-shm", "-wal"] {
+        // All of the earlier copy goes first: one of its sidecar files left
+        // beside this store's copy would corrupt it.
+        removeMovedAside(from: url)
+        for suffix in sidecarSuffixes + [""] {
             let file = URL(fileURLWithPath: url.path + suffix)
             guard fileManager.fileExists(atPath: file.path) else { continue }
-            let backup = URL(fileURLWithPath: file.path + ".unreadable")
-            try? fileManager.removeItem(at: backup)
+            let backup = movedAside(url, suffix)
             do {
                 try fileManager.moveItem(at: file, to: backup)
             } catch {
@@ -509,6 +523,69 @@ public enum HistoryStore {
                 try? fileManager.removeItem(at: file)
             }
         }
+    }
+
+    private static let sidecarSuffixes = ["-shm", "-wal"]
+
+    /// Where `moveAside` puts the store at `url`, or its sidecar file with
+    /// `suffix`. Shipped builds use these names, so they can't change.
+    private static func movedAside(_ url: URL, _ suffix: String = "") -> URL {
+        URL(fileURLWithPath: url.path + suffix + ".unreadable")
+    }
+
+    /// Deletes the copy `moveAside` made. The store itself goes last, so being
+    /// interrupted can't leave a sidecar file without its store.
+    private static func removeMovedAside(from url: URL) {
+        for suffix in sidecarSuffixes + [""] {
+            try? FileManager.default.removeItem(at: movedAside(url, suffix))
+        }
+    }
+
+    /// The results in the copy `moveAside` made of the store at `url`. Nil if
+    /// there is no copy, or this build can't read it.
+    @MainActor
+    private static func entriesMovedAside(from url: URL) -> [TestHistoryEntry]? {
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: movedAside(url).path) else { return nil }
+        // Opened as a duplicate, because opening can change the files, and
+        // because SQLite only finds the newest rows if the "-wal" file is
+        // named after the store. It rebuilds the "-shm" file itself.
+        let directory = fileManager.temporaryDirectory.appending(path: "HistoryRecovery-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: directory) }
+        do {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            let duplicate = directory.appending(path: "history.store")
+            try fileManager.copyItem(at: movedAside(url), to: duplicate)
+            let log = movedAside(url, "-wal")
+            if fileManager.fileExists(atPath: log.path) {
+                try fileManager.copyItem(at: log, to: URL(fileURLWithPath: duplicate.path + "-wal"))
+            }
+            let context = ModelContext(try open(at: duplicate))
+            return try context.fetch(FetchDescriptor<TestHistoryEntry>()).map { $0.copy() }
+        } catch {
+            logger.error("Reading the history moved aside failed, leaving it there: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Adds the `entries` that history doesn't have yet, keeps the newest
+    /// `retentionLimit`, and reports whether that was saved.
+    @MainActor
+    @discardableResult
+    private static func add(_ entries: [TestHistoryEntry], to context: ModelContext) -> Bool {
+        do {
+            // Only one run can finish at a given instant.
+            var dates = Set(try context.fetch(FetchDescriptor<TestHistoryEntry>()).map(\.date))
+            for entry in entries where dates.insert(entry.date).inserted {
+                context.insert(entry)
+            }
+        } catch {
+            logger.error("Adding back history failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        guard save(context) else { return false }
+        prune(context)
+        return save(context)
     }
 
     /// Throwaway in-memory container for previews and the fallback path.
@@ -530,6 +607,13 @@ public enum HistoryStore {
         // match. So the brand-new entry always lands in "overflow" and gets
         // deleted. Fetching saved rows only avoids that.
         save(context)
+        prune(context)
+        save(context)
+    }
+
+    /// Deletes saved entries beyond the newest `retentionLimit`, without saving.
+    @MainActor
+    private static func prune(_ context: ModelContext) {
         var overflow = FetchDescriptor<TestHistoryEntry>(sortBy: [SortDescriptor(\.date, order: .reverse)])
         overflow.fetchOffset = retentionLimit
         overflow.includePendingChanges = false
@@ -541,7 +625,6 @@ public enum HistoryStore {
             logger.error("Pruning history failed: \(error.localizedDescription, privacy: .public)")
             HistoryHealth.shared.lastError = error.localizedDescription
         }
-        save(context)
     }
 
     /// Deletes `entries` and reports whether that was saved. If it wasn't, the

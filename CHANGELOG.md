@@ -45,6 +45,9 @@ store "What's New" text stays "First release."
 - **Clear All reads correctly** when there is only one result.
 - **A result that couldn't be saved shows once in History.** On iOS, tvOS and
   macOS 26 it could briefly appear twice.
+- **Going back to an older build no longer loses History.** The older build
+  still starts with an empty History, but updating again brings the earlier
+  results back beside the ones it recorded.
 
 ### Mac
 
