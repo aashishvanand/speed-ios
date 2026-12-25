@@ -3,6 +3,10 @@ import CFSpeedKit
 
 @main
 struct CFSpeedMacApp: App {
+    init() {
+        WidgetUpdates.start()
+    }
+
     var body: some Scene {
         // One window, not a WindowGroup: every window owns a runner that
         // starts by itself, and two tests at once skew each other, double

@@ -150,7 +150,7 @@ struct SpeedTestView: View {
                 HistoryView()
             }
             #else
-            .sheet(isPresented: $showHistory) {
+            .sheet(isPresented: $showHistory, onDismiss: startIfRequested) {
                 HistoryView()
                     #if os(macOS)
                     // A List has no ideal size, so without this the sheet
@@ -194,11 +194,11 @@ struct SpeedTestView: View {
                 #endif
             }
             #if !os(tvOS)
-            .sheet(item: $shareCardData) { data in
+            .sheet(item: $shareCardData, onDismiss: startIfRequested) { data in
                 ShareResultSheet(data: data)
             }
             #endif
-            .sheet(isPresented: $showPlanSettings) {
+            .sheet(isPresented: $showPlanSettings, onDismiss: startIfRequested) {
                 PlanSpeedSettingsView(
                     downloadMbps: $planDownloadMbps,
                     uploadMbps: $planUploadMbps
@@ -230,6 +230,12 @@ struct SpeedTestView: View {
                 }
             }
         }
+        #if !os(tvOS)
+        // After the automatic start above, which this must not repeat, and
+        // again once the path is known: the metered warning depends on it.
+        .onChange(of: connectivity.hasResolvedPath) { startIfRequested() }
+        .onChange(of: StartRequest.shared.isPending, initial: true) { startIfRequested() }
+        #endif
         .onChange(of: runner.phase) { oldPhase, newPhase in
             announce(newPhase, from: oldPhase)
             // Cancelling brings back a result that was already saved.
@@ -936,6 +942,29 @@ struct SpeedTestView: View {
         } else {
             startChosenTest()
         }
+    }
+
+    /// Starts the test the Control Center control asked for, as if the button
+    /// had been tapped, so the privacy notice and the metered-network warning
+    /// still come first. Called whenever something that may have held it up
+    /// changes.
+    private func startIfRequested() {
+        #if !os(tvOS)
+        guard StartRequest.shared.isPending, connectivity.hasResolvedPath else { return }
+        // The test and its warning belong to this screen. Closing a sheet
+        // calls this again.
+        if showHistory || showPlanSettings || shareCardData != nil {
+            showHistory = false
+            showPlanSettings = false
+            shareCardData = nil
+            return
+        }
+        StartRequest.shared.isPending = false
+        // Already running, or already asking.
+        guard !runner.isRunning, privacyNotice == nil, !confirmingMeteredStart else { return }
+        interruptedRun = nil
+        requestStart()
+        #endif
     }
 
     /// Picks up the start the privacy notice interrupted, now it has closed.

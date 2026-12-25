@@ -3,6 +3,10 @@ import CFSpeedKit
 
 @main
 struct CFSpeedApp: App {
+    init() {
+        WidgetUpdates.start()
+    }
+
     var body: some Scene {
         WindowGroup {
             SpeedTestView()

@@ -24,6 +24,11 @@ store "What's New" text stays "First release."
 
 ### App
 
+- **Widget.** Shows the last result on the Home Screen or the Mac desktop. It
+  updates after each test and when History is cleared.
+- **Control Center button.** Opens the app and starts a test, from Control
+  Center or the Lock Screen. The privacy notice and the metered-network warning
+  still come first.
 - **Light test.** It moves at most 25 MB each way, for capped plans. Choose it
   under Options → Test Type, or when the app warns about a metered network.
   Very fast connections may read lower than in a full test.

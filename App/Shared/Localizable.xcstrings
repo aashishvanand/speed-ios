@@ -311,6 +311,9 @@
     "Jitter (ms)" : {
 
     },
+    "Last Result" : {
+
+    },
     "Last result: download %@, upload %@, latency %@." : {
       "localizations" : {
         "en" : {
@@ -320,6 +323,9 @@
           }
         }
       }
+    },
+    "Latency" : {
+
     },
     "Latency (ms)" : {
 
@@ -379,6 +385,12 @@
 
     },
     "Open Edge Speed and run a test once first. A test shares your IP address with Cloudflare, and the app explains that before the first one." : {
+
+    },
+    "Open Edge Speed to run a test." : {
+
+    },
+    "Opens Edge Speed and starts a test." : {
 
     },
     "Optional. Stored on this device only." : {
@@ -486,6 +498,9 @@
     "Speed Test Result" : {
 
     },
+    "Start Speed Test" : {
+
+    },
     "Start Tests Automatically" : {
 
     },
@@ -545,6 +560,9 @@
 
     },
     "Your IP" : {
+
+    },
+    "Your most recent speed test." : {
 
     },
     "Your Plan" : {
