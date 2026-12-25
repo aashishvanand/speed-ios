@@ -73,6 +73,8 @@ targets:
     sources:
       - path: App/CFSpeed-tvOS
       - path: App/Shared
+        # Siri phrases. There are no App Shortcuts on tvOS.
+        excludes: [AppShortcuts.xcstrings]
       - path: App/Shared/Localizable.xcstrings
         buildPhase: resources
     info:

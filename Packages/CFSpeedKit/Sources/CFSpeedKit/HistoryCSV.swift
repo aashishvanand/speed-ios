@@ -82,7 +82,7 @@ public enum HistoryCSV {
             let quality = entry.quality
             self.init(
                 date: entry.date,
-                connection: entry.connectionType.displayName,
+                connection: connectionName(entry.connectionType),
                 downloadMbps: entry.downloadMbps,
                 uploadMbps: entry.uploadMbps,
                 latencyMs: entry.pingMs,
@@ -150,5 +150,17 @@ public enum HistoryCSV {
         // combining mark is one Character too.
         guard field.unicodeScalars.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return field }
         return "\"\(field.replacingOccurrences(of: "\"", with: "\"\""))\""
+    }
+
+    /// Always English, unlike `displayName`, so a file reads the same whatever
+    /// the app's language.
+    private static func connectionName(_ type: ConnectionType) -> String {
+        switch type {
+        case .wifi: return "Wi-Fi"
+        case .cellular: return "Cellular"
+        case .wiredEthernet: return "Ethernet"
+        case .other: return "Other"
+        case .unknown: return "Unknown"
+        }
     }
 }

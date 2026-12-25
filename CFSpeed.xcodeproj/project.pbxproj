@@ -38,6 +38,7 @@
 		7923356108BECD0E60B7E19D /* ShareResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0977D7BAD3DD077DAB8F493 /* ShareResultCard.swift */; };
 		7935C45903B2E09F409E34C0 /* QualityGradeColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406DB2AE2F095D7584CCCD9D /* QualityGradeColor.swift */; };
 		80F0A850A39F8E179566AE0E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 943537C74065BB776F0A445E /* Assets.xcassets */; };
+		85BBCB02EED73B4A32C54BC8 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0E47158D8D0168DF9F1AC016 /* AppShortcuts.xcstrings */; };
 		877FB43611A69CB6D10A9987 /* StartSpeedTestIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1190AD0FDE521AD2FFA074 /* StartSpeedTestIntent.swift */; };
 		8C1F37F28FDEF5F3FD0BD50B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E89D71A8D9EF678DFC6ABDD7 /* Localizable.xcstrings */; };
 		8EA3734E4E8CB97CE28D1A55 /* AccessibilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B0C2B7CF307C78F4CEEAC8 /* AccessibilityUITests.swift */; };
@@ -54,6 +55,7 @@
 		B6AFEC092A84371CC77A6890 /* CFSpeedKit in Frameworks */ = {isa = PBXBuildFile; productRef = 8DBE1112C131A97A8DEB1DC3 /* CFSpeedKit */; };
 		B7A48ED8A4E32C2FE8958FF8 /* SpeedTestIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8075932E2768E61D54C98404 /* SpeedTestIntents.swift */; };
 		B8A4273AA977DE11983082B3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1FFD35E5744D7122C59A7F /* HistoryView.swift */; };
+		BAFDEDEE916848440DD5279F /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0E47158D8D0168DF9F1AC016 /* AppShortcuts.xcstrings */; };
 		C21CFFA79D4D9EF9E43E995C /* SpeedTestIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8075932E2768E61D54C98404 /* SpeedTestIntents.swift */; };
 		C7DDDC379A36C7927A10C3D8 /* AccessibilityLabelValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAB20B4E47182E4783A58B3E /* AccessibilityLabelValue.swift */; };
 		C7F24DF74C4E61223A2452B2 /* SpeedTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9ECE49A4E282D490465D5F9 /* SpeedTestView.swift */; };
@@ -132,6 +134,7 @@
 
 /* Begin PBXFileReference section */
 		07B0916C1D8D1DF996C79618 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		0E47158D8D0168DF9F1AC016 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		119BCEE0214E631CFD7BEF8F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		16F890A89FF77612EC5B021C /* CFSpeedTVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFSpeedTVApp.swift; sourceTree = "<group>"; };
 		18B8EECA55D20E0C43A3ED58 /* CFSpeedUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CFSpeedUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -256,6 +259,7 @@
 			isa = PBXGroup;
 			children = (
 				BAB20B4E47182E4783A58B3E /* AccessibilityLabelValue.swift */,
+				0E47158D8D0168DF9F1AC016 /* AppShortcuts.xcstrings */,
 				E44ED6C324D109CC4CEC3B5B /* HistoryChart.swift */,
 				7B1FFD35E5744D7122C59A7F /* HistoryView.swift */,
 				E89D71A8D9EF678DFC6ABDD7 /* Localizable.xcstrings */,
@@ -602,6 +606,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				85BBCB02EED73B4A32C54BC8 /* AppShortcuts.xcstrings in Resources */,
 				80F0A850A39F8E179566AE0E /* Assets.xcassets in Resources */,
 				8C1F37F28FDEF5F3FD0BD50B /* Localizable.xcstrings in Resources */,
 				4584161FDCBFD75B1C6D8E7E /* PrivacyInfo.xcprivacy in Resources */,
@@ -620,6 +625,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BAFDEDEE916848440DD5279F /* AppShortcuts.xcstrings in Resources */,
 				943784BBAF394FE8644921B7 /* Assets.xcassets in Resources */,
 				D252469FBECFDFF37392CA72 /* Localizable.xcstrings in Resources */,
 				F6C923267C418375F2ECBABA /* PrivacyInfo.xcprivacy in Resources */,

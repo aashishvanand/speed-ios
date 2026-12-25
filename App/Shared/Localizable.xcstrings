@@ -7,6 +7,17 @@
     "%@ not measured" : {
 
     },
+    "%lld%% of your %@ plan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld%% of your %2$@ plan"
+          }
+        }
+      }
+    },
     ", download loaded latency %@ milliseconds" : {
 
     },
@@ -92,10 +103,224 @@
         }
       }
     },
+    "Average" : {
+      "extractionState" : "manual"
+    },
+    "Bad" : {
+      "extractionState" : "manual"
+    },
+    "Can't Reach Cloudflare" : {
+      "extractionState" : "manual"
+    },
+    "Cellular" : {
+      "extractionState" : "manual"
+    },
     "Compare IPv4 and IPv6 Latency" : {
 
     },
+    "Connect to a network to run a speed test." : {
+      "extractionState" : "manual"
+    },
+    "Connect to Wi-Fi or cellular data to run a speed test." : {
+      "extractionState" : "manual"
+    },
+    "Connection Lost" : {
+      "extractionState" : "manual"
+    },
+    "Couldn't save history: %@" : {
+
+    },
+    "Country" : {
+
+    },
+    "Data Center" : {
+
+    },
+    "Data Not Allowed" : {
+      "extractionState" : "manual"
+    },
+    "Download, 90th percentile" : {
+
+    },
+    "Ethernet" : {
+      "extractionState" : "manual"
+    },
+    "Finding the nearest server…" : {
+
+    },
+    "Good" : {
+      "extractionState" : "manual"
+    },
+    "Great" : {
+      "extractionState" : "manual"
+    },
+    "History couldn't be opened, so results are only kept until the app quits." : {
+
+    },
+    "Idle Latency" : {
+
+    },
     "IP version" : {
+
+    },
+    "ISP" : {
+
+    },
+    "Latency Measurements" : {
+
+    },
+    "Light" : {
+      "extractionState" : "manual"
+    },
+    "Loaded (Both)" : {
+
+    },
+    "Loaded (Download)" : {
+
+    },
+    "Loaded (Upload)" : {
+
+    },
+    "Low Data Mode is on — click Start Test" : {
+
+    },
+    "Low Data Mode is on — select Start Test" : {
+
+    },
+    "Low Data Mode is on — tap to test" : {
+
+    },
+    "Measured %@ · %@ used" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Measured %1$@ · %2$@ used"
+          }
+        }
+      }
+    },
+    "Measured just now" : {
+
+    },
+    "Measured just now · %@ used" : {
+
+    },
+    "Measuring latency" : {
+
+    },
+    "Measuring latency…" : {
+
+    },
+    "No Internet Connection" : {
+      "extractionState" : "manual"
+    },
+    "Not Enough Data" : {
+      "extractionState" : "manual"
+    },
+    "On a metered connection — click Start Test" : {
+
+    },
+    "On a metered connection — select Start Test" : {
+
+    },
+    "On a metered connection — tap to test" : {
+
+    },
+    "Other" : {
+      "extractionState" : "manual"
+    },
+    "Pending" : {
+
+    },
+    "Ping" : {
+
+    },
+    "Poor" : {
+      "extractionState" : "manual"
+    },
+    "Ready to test" : {
+
+    },
+    "Server Location" : {
+
+    },
+    "Show" : {
+
+    },
+    "Speed Test" : {
+
+    },
+    "speed.cloudflare.com answered with HTTP %lld instead of test data. A network filter or proxy may be blocking it." : {
+      "extractionState" : "manual"
+    },
+    "speed.cloudflare.com is limiting requests from your network (HTTP 429). Wait a few minutes and try again." : {
+      "extractionState" : "manual"
+    },
+    "Start Test" : {
+
+    },
+    "Test Again" : {
+
+    },
+    "Test couldn't complete" : {
+
+    },
+    "Test Failed" : {
+      "extractionState" : "manual"
+    },
+    "Test failed. %@." : {
+
+    },
+    "Test Refused" : {
+      "extractionState" : "manual"
+    },
+    "Test stopped" : {
+
+    },
+    "Test stopped. Showing the previous result" : {
+
+    },
+    "Testing both directions at once" : {
+
+    },
+    "Testing both directions at once…" : {
+
+    },
+    "Testing download speed" : {
+
+    },
+    "Testing download speed…" : {
+
+    },
+    "Testing Network Speed…" : {
+
+    },
+    "Testing upload speed" : {
+
+    },
+    "Testing upload speed…" : {
+
+    },
+    "The connection dropped partway through, so there isn't enough data for an accurate result." : {
+      "extractionState" : "manual"
+    },
+    "This network won't carry the test. Check that cellular data is enabled for this app and that Low Data Mode is off." : {
+      "extractionState" : "manual"
+    },
+    "This network won't carry the test. Check that Low Data Mode is off for this network." : {
+      "extractionState" : "manual"
+    },
+    "Too little data got through to measure a speed. The connection may be very slow or busy. Try again." : {
+      "extractionState" : "manual"
+    },
+    "Try Again" : {
+
+    },
+    "Unknown" : {
+      "extractionState" : "manual"
+    },
+    "Unloaded" : {
 
     },
     "Using %@" : {
@@ -574,10 +799,25 @@
     "Warn on Metered Networks" : {
 
     },
+    "Wi-Fi" : {
+      "extractionState" : "manual"
+    },
+    "You're connected, but speed.cloudflare.com didn't respond. You may be behind a captive portal or on a network that blocks it." : {
+      "extractionState" : "manual"
+    },
+    "You're offline — connect to run a test" : {
+
+    },
+    "Your earlier history couldn't be read, so it was reset." : {
+
+    },
     "Your IP" : {
 
     },
     "Your most recent speed test." : {
+
+    },
+    "Your network" : {
 
     },
     "Your Plan" : {

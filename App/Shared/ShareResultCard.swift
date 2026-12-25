@@ -264,7 +264,7 @@ private struct ShareResultCard: View {
         .background(backgroundColor, in: .rect(cornerRadius: 24))
     }
 
-    private func speedTile(title: String, mbps: Double, icon: String, color: Color) -> some View {
+    private func speedTile(title: LocalizedStringResource, mbps: Double, icon: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: icon)
                 .font(.caption.weight(.semibold))
@@ -282,7 +282,7 @@ private struct ShareResultCard: View {
         .background(tileColor, in: .rect(cornerRadius: 16))
     }
 
-    private func detailRow(label: String, value: String) -> some View {
+    private func detailRow(label: LocalizedStringResource, value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
                 .foregroundStyle(.secondary)
@@ -295,12 +295,12 @@ private struct ShareResultCard: View {
         .font(.subheadline)
     }
 
-    private func gradeRow(label: String, grade: QualityGrade) -> some View {
+    private func gradeRow(label: LocalizedStringResource, grade: QualityGrade) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 12)
-            Text(grade.rawValue)
+            Text(grade.displayName)
                 .fontWeight(.semibold)
                 .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: contrast))
         }

@@ -77,6 +77,10 @@ struct SpeedTestView: View {
     /// tvOS: lets the action button, not History in the top corner, take
     /// focus when the screen opens.
     @Namespace private var focusNamespace
+    #if os(tvOS)
+    /// Width of History and Options, which the header beside them stays clear of.
+    @State private var cornerButtonsWidth: CGFloat = 0
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -334,12 +338,22 @@ struct SpeedTestView: View {
     private var tvLayout: some View {
         VStack(spacing: 28) {
             ZStack(alignment: .trailing) {
-                header
-                    .frame(maxWidth: .infinity)
+                ViewThatFits(in: .horizontal) {
+                    // Centered on the screen, if that leaves the buttons clear.
+                    header.padding(.horizontal, cornerButtonsWidth + 28)
+                    // Too long for that, as in some languages: all the space
+                    // beside them.
+                    header
+                        .frame(maxWidth: .infinity)
+                        .padding(.trailing, cornerButtonsWidth + 28)
+                }
+                .frame(maxWidth: .infinity)
                 HStack(spacing: 20) {
                     historyButton
                     optionsMenu
                 }
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cornerButtonsWidth = $0 }
             }
 
             if let result = runner.result {
@@ -424,12 +438,12 @@ struct SpeedTestView: View {
     private func announce(_ phase: TestPhase, from oldPhase: TestPhase) {
         let text: String
         switch phase {
-        case .latency: text = "Measuring latency"
-        case .download: text = "Testing download speed"
-        case .upload: text = "Testing upload speed"
-        case .bothDirections: text = "Testing both directions at once"
+        case .latency: text = String(localized: "Measuring latency")
+        case .download: text = String(localized: "Testing download speed")
+        case .upload: text = String(localized: "Testing upload speed")
+        case .bothDirections: text = String(localized: "Testing both directions at once")
         case .finished where runner.isShowingPreviousResult:
-            text = "Test stopped. Showing the previous result"
+            text = String(localized: "Test stopped. Showing the previous result")
         case .finished:
             guard let result = runner.result else { return }
             var summary = String(localized: "Test complete. Download \(SpeedFormat.text(result.downloadMbps)), upload \(SpeedFormat.text(result.uploadMbps)), latency \(SpeedFormat.number(result.idleLatency.medianMs, fractionDigits: 0)) milliseconds")
@@ -444,11 +458,11 @@ struct SpeedTestView: View {
             }
             text = summary + "."
         case .failed(let failure):
-            text = "Test failed. \(failure.title)."
+            text = String(localized: "Test failed. \(failure.title).")
         case .idle:
             guard oldPhase != .idle, oldPhase != .finished else { return }
             if case .failed = oldPhase { return }
-            text = "Test stopped"
+            text = String(localized: "Test stopped")
         case .connecting:
             return
         }
@@ -656,11 +670,11 @@ struct SpeedTestView: View {
         }
     }
 
-    private func qualityRow(label: String, grade: QualityGrade) -> some View {
+    private func qualityRow(label: LocalizedStringResource, grade: QualityGrade) -> some View {
         AdaptiveRow {
             Text(label)
         } value: {
-            Text(grade.rawValue)
+            Text(grade.displayName)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
         }
@@ -674,16 +688,16 @@ struct SpeedTestView: View {
         let downloadText = SpeedFormat.planComparisonText(measuredMbps: result.downloadMbps, planMbps: planDownloadMbps)
         let uploadText = SpeedFormat.planComparisonText(measuredMbps: result.uploadMbps, planMbps: planUploadMbps)
         if downloadText != nil || uploadText != nil {
-            card(title: String(localized: "Your Plan")) {
+            card(title: "Your Plan") {
                 VStack(spacing: 10) {
                     if let downloadText {
-                        infoRow(label: String(localized: "Download"), value: downloadText)
+                        infoRow(label: "Download", value: downloadText)
                     }
                     if downloadText != nil && uploadText != nil {
                         Divider()
                     }
                     if let uploadText {
-                        infoRow(label: String(localized: "Upload"), value: uploadText)
+                        infoRow(label: "Upload", value: uploadText)
                     }
                 }
             }
@@ -699,7 +713,7 @@ struct SpeedTestView: View {
                 if let latitude = meta.latitude, let longitude = meta.longitude {
                     ColoMapView(
                         coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
-                        title: meta.colo ?? "Server"
+                        title: meta.colo ?? String(localized: "Server")
                     )
                     .frame(height: 150)
                     .clipShape(.rect(cornerRadius: 18))
@@ -724,12 +738,12 @@ struct SpeedTestView: View {
                 if let ipVersions {
                     Divider()
                     infoRow(
-                        label: meta.ipVersion.map { String(localized: "Using \($0.displayName)") } ?? String(localized: "IP version"),
+                        label: meta.ipVersion.map { "Using \($0.displayName)" } ?? "IP version",
                         value: comparisonText(ipVersions, used: meta.ipVersion)
                     )
                 } else if let version = meta.ipVersion {
                     Divider()
-                    infoRow(label: String(localized: "IP version"), value: version.displayName)
+                    infoRow(label: "IP version", value: version.displayName)
                 }
             }
         }
@@ -739,7 +753,7 @@ struct SpeedTestView: View {
         AdaptiveRow {
             Text("Your IP").foregroundStyle(.secondary)
         } value: {
-            Button(revealsIP ? ip : "Show") {
+            Button(revealsIP ? ip : String(localized: "Show")) {
                 revealsIP.toggle()
             }
             #if os(tvOS)
@@ -787,7 +801,7 @@ struct SpeedTestView: View {
         }
     }
 
-    private func infoRow(label: String, value: String) -> some View {
+    private func infoRow(label: LocalizedStringResource, value: String) -> some View {
         AdaptiveRow {
             Text(label).foregroundStyle(.secondary)
         } value: {
@@ -857,7 +871,7 @@ struct SpeedTestView: View {
         .accessibilityLabelAndValue(String(localized: "Bufferbloat"), String(localized: "Grade \(grade.rawValue), plus \(SpeedFormat.milliseconds(increaseMs))"))
     }
 
-    private func latencyRow(label: String, summary: LatencySummary?, showsRPM: Bool = false) -> some View {
+    private func latencyRow(label: LocalizedStringResource, summary: LatencySummary?, showsRPM: Bool = false) -> some View {
         let rpm = showsRPM ? SpeedFormat.responsivenessRPM(loadedLatencyMs: summary?.medianMs) : nil
         return AdaptiveRow {
             Text(label).foregroundStyle(.secondary)
@@ -872,7 +886,7 @@ struct SpeedTestView: View {
         }
         .font(.subheadline)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabelAndValue(label, latencyAccessibilityText(summary, rpm: rpm))
+        .accessibilityLabelAndValue(String(localized: label), latencyAccessibilityText(summary, rpm: rpm))
     }
 
     private func latencyText(_ summary: LatencySummary, rpm: Int?) -> String {
@@ -901,7 +915,7 @@ struct SpeedTestView: View {
 
     // MARK: - Shared card container
 
-    private func card<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func card<Content: View>(title: LocalizedStringResource, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(.headline)
@@ -916,7 +930,7 @@ struct SpeedTestView: View {
         // only: elsewhere the container re-exposes the accessibility-hidden
         // MapKit view in Server Location.
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("ResultCard.\(title)")
+        .accessibilityIdentifier("ResultCard.\(title.key)")
         // A tvOS ScrollView only scrolls to focusable content, so without
         // this the cards below the fold can't be reached with the remote.
         .focusable()
@@ -1041,32 +1055,21 @@ struct SpeedTestView: View {
 
     private var actionButtonTitle: String {
         switch runner.phase {
-        case .failed: return "Try Again"
-        case .finished: return "Test Again"
-        default: return "Start Test"
+        case .failed: return String(localized: "Try Again")
+        case .finished: return String(localized: "Test Again")
+        default: return String(localized: "Start Test")
         }
     }
 
     private var isRunning: Bool { runner.isRunning }
 
-    /// How to start a test, in the platform's own words.
-    private static var startPrompt: String {
-        #if os(macOS)
-        "click Start Test"
-        #elseif os(tvOS)
-        "select Start Test"
-        #else
-        "tap to test"
-        #endif
-    }
-
     /// Header title tracks the run: an invitation before, live narration
     /// during, and a summary label once results are on screen.
     private var titleText: String {
         switch runner.phase {
-        case .idle, .failed: return "Speed Test"
-        case .finished: return "Speed Test Result"
-        default: return "Testing Network Speed…"
+        case .idle, .failed: return String(localized: "Speed Test")
+        case .finished: return String(localized: "Speed Test Result")
+        default: return String(localized: "Testing Network Speed…")
         }
     }
 
@@ -1076,28 +1079,42 @@ struct SpeedTestView: View {
             // Explain why nothing happened on launch rather than leaving the
             // user to wonder whether the app is broken.
             if connectivity.hasResolvedPath, !connectivity.isOnline {
-                return "You're offline — connect to run a test"
+                return String(localized: "You're offline — connect to run a test")
             }
             if didConsiderAutoStart, connectivity.hasResolvedPath, !connectivity.allowsAutomaticTest {
+                // Whole sentences, in the platform's own words: a translation
+                // can't be put together from pieces.
+                #if os(macOS)
                 return connectivity.isConstrained
-                    ? "Low Data Mode is on — \(Self.startPrompt)"
-                    : "On a metered connection — \(Self.startPrompt)"
+                    ? String(localized: "Low Data Mode is on — click Start Test")
+                    : String(localized: "On a metered connection — click Start Test")
+                #elseif os(tvOS)
+                return connectivity.isConstrained
+                    ? String(localized: "Low Data Mode is on — select Start Test")
+                    : String(localized: "On a metered connection — select Start Test")
+                #else
+                return connectivity.isConstrained
+                    ? String(localized: "Low Data Mode is on — tap to test")
+                    : String(localized: "On a metered connection — tap to test")
+                #endif
             }
-            return "Ready to test"
-        case .connecting: return "Finding the nearest server…"
-        case .latency: return "Measuring latency…"
-        case .download: return "Testing download speed…"
-        case .upload: return "Testing upload speed…"
-        case .bothDirections: return "Testing both directions at once…"
+            return String(localized: "Ready to test")
+        case .connecting: return String(localized: "Finding the nearest server…")
+        case .latency: return String(localized: "Measuring latency…")
+        case .download: return String(localized: "Testing download speed…")
+        case .upload: return String(localized: "Testing upload speed…")
+        case .bothDirections: return String(localized: "Testing both directions at once…")
         case .finished:
-            guard let result = runner.result else { return "Measured just now" }
-            let when = now.timeIntervalSince(result.date) < 60
-                ? "Measured just now"
-                : "Measured \(result.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))"
-            return "\(when) · \(SpeedFormat.bytes(result.bytesTransferred)) used"
+            guard let result = runner.result else { return String(localized: "Measured just now") }
+            let used = SpeedFormat.bytes(result.bytesTransferred)
+            guard now.timeIntervalSince(result.date) >= 60 else {
+                return String(localized: "Measured just now · \(used) used")
+            }
+            let when = result.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+            return String(localized: "Measured \(when) · \(used) used")
         // The card below carries the title and the explanation, so the
         // subtitle stays short rather than repeating either.
-        case .failed: return "Test couldn't complete"
+        case .failed: return String(localized: "Test couldn't complete")
         }
     }
 }
@@ -1191,17 +1208,17 @@ private struct HeroCard: View {
 
     private var accessibilityLabelText: String {
         switch runner.phase {
-        case .connecting, .latency: return "Ping"
-        case .download: return "Download"
-        case .upload: return "Upload"
-        case .bothDirections: return "Loaded Latency"
-        case .finished: return runner.mode == .light ? "Download" : "Download, 90th percentile"
-        default: return "Speed"
+        case .connecting, .latency: return String(localized: "Ping")
+        case .download: return String(localized: "Download")
+        case .upload: return String(localized: "Upload")
+        case .bothDirections: return String(localized: "Loaded Latency")
+        case .finished: return runner.mode == .light ? String(localized: "Download") : String(localized: "Download, 90th percentile")
+        default: return String(localized: "Speed")
         }
     }
 
     private var accessibilityValueText: String {
-        heroValueText == "—" ? "Pending" : "\(heroValueText) \(heroUnitText)"
+        heroValueText == "—" ? String(localized: "Pending") : "\(heroValueText) \(heroUnitText)"
     }
 
     private var heroSamples: [Double] {
@@ -1248,11 +1265,11 @@ private struct HeroCard: View {
 
     private var heroLabel: String {
         switch runner.phase {
-        case .connecting, .latency: return "Ping"
-        case .download: return "Download"
-        case .upload: return "Upload"
-        case .bothDirections: return "Loaded Latency"
-        case .finished: return "Download"
+        case .connecting, .latency: return String(localized: "Ping")
+        case .download: return String(localized: "Download")
+        case .upload: return String(localized: "Upload")
+        case .bothDirections: return String(localized: "Loaded Latency")
+        case .finished: return String(localized: "Download")
         default: return " "
         }
     }
@@ -1327,7 +1344,7 @@ private struct SecondaryStatsRow: View {
 
     /// While transfers run, the live number is latency *under load*; once the
     /// run is done the chip shows the idle median. Say which.
-    private var latencyLabel: String {
+    private var latencyLabel: LocalizedStringResource {
         switch runner.phase {
         case .download, .upload: return "Loaded Latency"
         case .finished: return "Idle Latency"
@@ -1348,7 +1365,7 @@ private struct SecondaryStatsRow: View {
         return SpeedFormat.milliseconds(jitter, fractionDigits: 1)
     }
 
-    private func statChip(icon: String, label: String, value: String, samples: [Double] = [], graphColor: Color? = nil) -> some View {
+    private func statChip(icon: String, label: LocalizedStringResource, value: String, samples: [Double] = [], graphColor: Color? = nil) -> some View {
         ZStack {
             if let graphColor, !samples.isEmpty {
                 ThroughputGraph(samples: samples, color: graphColor, blurred: true)
@@ -1375,7 +1392,7 @@ private struct SecondaryStatsRow: View {
         .frame(maxWidth: .infinity)
         .glassEffect(.regular, in: .rect(cornerRadius: 20))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabelAndValue(label, value == Self.pending ? "Pending" : value)
+        .accessibilityLabelAndValue(String(localized: label), value == Self.pending ? String(localized: "Pending") : value)
     }
 }
 

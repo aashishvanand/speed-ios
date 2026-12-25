@@ -218,15 +218,18 @@ public enum TestFailure: Sendable, Equatable {
         }
     }
 
+    // The engine has no String Catalog of its own: `String(localized:)` looks in
+    // the app's, or the widget extension's. Xcode doesn't add these to it, so a
+    // new one goes in by hand; `LocalizationTests` fails until it does.
     public var title: String {
         switch self {
-        case .offline: return "No Internet Connection"
-        case .dataNotAllowed: return "Data Not Allowed"
-        case .unreachable: return "Can't Reach Cloudflare"
-        case .interrupted: return "Connection Lost"
-        case .tooLittleData: return "Not Enough Data"
-        case .rejected: return "Test Refused"
-        case .unknown: return "Test Failed"
+        case .offline: return String(localized: "No Internet Connection")
+        case .dataNotAllowed: return String(localized: "Data Not Allowed")
+        case .unreachable: return String(localized: "Can't Reach Cloudflare")
+        case .interrupted: return String(localized: "Connection Lost")
+        case .tooLittleData: return String(localized: "Not Enough Data")
+        case .rejected: return String(localized: "Test Refused")
+        case .unknown: return String(localized: "Test Failed")
         }
     }
 
@@ -234,26 +237,26 @@ public enum TestFailure: Sendable, Equatable {
         switch self {
         case .offline:
             #if os(iOS)
-            return "Connect to Wi-Fi or cellular data to run a speed test."
+            return String(localized: "Connect to Wi-Fi or cellular data to run a speed test.")
             #else
-            return "Connect to a network to run a speed test."
+            return String(localized: "Connect to a network to run a speed test.")
             #endif
         case .dataNotAllowed:
             #if os(iOS)
-            return "This network won't carry the test. Check that cellular data is enabled for this app and that Low Data Mode is off."
+            return String(localized: "This network won't carry the test. Check that cellular data is enabled for this app and that Low Data Mode is off.")
             #else
-            return "This network won't carry the test. Check that Low Data Mode is off for this network."
+            return String(localized: "This network won't carry the test. Check that Low Data Mode is off for this network.")
             #endif
         case .unreachable:
-            return "You're connected, but speed.cloudflare.com didn't respond. You may be behind a captive portal or on a network that blocks it."
+            return String(localized: "You're connected, but speed.cloudflare.com didn't respond. You may be behind a captive portal or on a network that blocks it.")
         case .interrupted:
-            return "The connection dropped partway through, so there isn't enough data for an accurate result."
+            return String(localized: "The connection dropped partway through, so there isn't enough data for an accurate result.")
         case .tooLittleData:
-            return "Too little data got through to measure a speed. The connection may be very slow or busy. Try again."
+            return String(localized: "Too little data got through to measure a speed. The connection may be very slow or busy. Try again.")
         case .rejected(let statusCode) where statusCode == 429:
-            return "speed.cloudflare.com is limiting requests from your network (HTTP 429). Wait a few minutes and try again."
+            return String(localized: "speed.cloudflare.com is limiting requests from your network (HTTP 429). Wait a few minutes and try again.")
         case .rejected(let statusCode):
-            return "speed.cloudflare.com answered with HTTP \(statusCode) instead of test data. A network filter or proxy may be blocking it."
+            return String(localized: "speed.cloudflare.com answered with HTTP \(statusCode) instead of test data. A network filter or proxy may be blocking it.")
         case .unknown(let description):
             return description
         }
@@ -273,12 +276,25 @@ public enum TestFailure: Sendable, Equatable {
 }
 
 /// The five grades speed.cloudflare.com shows for each network experience.
+///
+/// Raw values go into the CSV export and stay in English. Use `displayName`
+/// for UI.
 public enum QualityGrade: String, Sendable, Equatable {
     case bad = "Bad"
     case poor = "Poor"
     case average = "Average"
     case good = "Good"
     case great = "Great"
+
+    public var displayName: String {
+        switch self {
+        case .bad: return String(localized: "Bad")
+        case .poor: return String(localized: "Poor")
+        case .average: return String(localized: "Average")
+        case .good: return String(localized: "Good")
+        case .great: return String(localized: "Great")
+        }
+    }
 }
 
 /// Step function mapping a value to one of `values.count` buckets via

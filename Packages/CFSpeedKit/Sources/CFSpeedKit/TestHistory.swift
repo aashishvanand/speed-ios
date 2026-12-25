@@ -16,11 +16,11 @@ public enum ConnectionType: String, Codable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .wifi: return "Wi-Fi"
-        case .cellular: return "Cellular"
-        case .wiredEthernet: return "Ethernet"
-        case .other: return "Other"
-        case .unknown: return "Unknown"
+        case .wifi: return String(localized: "Wi-Fi")
+        case .cellular: return String(localized: "Cellular")
+        case .wiredEthernet: return String(localized: "Ethernet")
+        case .other: return String(localized: "Other")
+        case .unknown: return String(localized: "Unknown")
         }
     }
 }

@@ -332,13 +332,13 @@ struct HistoryView: View {
 
     private var healthMessage: String? {
         if health.isUsingTemporaryStore {
-            return "History couldn't be opened, so results are only kept until the app quits."
+            return String(localized: "History couldn't be opened, so results are only kept until the app quits.")
         }
         if health.didResetUnreadableStore {
-            return "Your earlier history couldn't be read, so it was reset."
+            return String(localized: "Your earlier history couldn't be read, so it was reset.")
         }
         if let error = health.lastError {
-            return "Couldn't save history: \(error)"
+            return String(localized: "Couldn't save history: \(error)")
         }
         return nil
     }
@@ -410,7 +410,7 @@ struct HistoryView: View {
             .foregroundStyle(.secondary)
     }
 
-    private func metric(icon: String, name: String, value: String, fixed: Bool) -> some View {
+    private func metric(icon: String, name: LocalizedStringResource, value: String, fixed: Bool) -> some View {
         // Plain HStack rather than Label: fixed at its ideal size so a value
         // like "2.45 Gbps" never wraps mid-value. If the row is too narrow,
         // ViewThatFits falls back to the stacked layout instead.
@@ -425,7 +425,7 @@ struct HistoryView: View {
         .fixedSize(horizontal: fixed, vertical: fixed)
         // The icon alone means nothing to VoiceOver: "Download, 100 Mbps".
         .accessibilityElement(children: .ignore)
-        .accessibilityLabelAndValue(name, value)
+        .accessibilityLabelAndValue(String(localized: name), value)
     }
 
     private func connectionIcon(_ type: ConnectionType) -> String {
@@ -547,20 +547,20 @@ private struct HistoryDetailView: View {
                 metricRow("Download", icon: "arrow.down.circle", value: SpeedFormat.text(entry.downloadMbps))
                 metricRow("Upload", icon: "arrow.up.circle", value: SpeedFormat.text(entry.uploadMbps))
                 metricRow("Idle Latency", icon: "timer", value: SpeedFormat.milliseconds(entry.pingMs))
-                optionalMetricRow(String(localized: "During download"), icon: "arrow.down.to.line", value: entry.downloadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
-                optionalMetricRow(String(localized: "During upload"), icon: "arrow.up.to.line", value: entry.uploadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow("During download", icon: "arrow.down.to.line", value: entry.downloadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow("During upload", icon: "arrow.up.to.line", value: entry.uploadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
                 // Only for runs that tested it, unlike the rows every run has.
                 if entry.testedBothDirections {
-                    optionalMetricRow(String(localized: "During both"), icon: "arrow.up.arrow.down", value: entry.bothDirectionsLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                    optionalMetricRow("During both", icon: "arrow.up.arrow.down", value: entry.bothDirectionsLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
                 }
-                optionalMetricRow(String(localized: "Jitter"), icon: "waveform.path", value: entry.jitterMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
-                optionalMetricRow(String(localized: "Data Used"), icon: "externaldrive", value: entry.bytesTransferred.map { SpeedFormat.bytes(UInt64(max(0, $0))) })
+                optionalMetricRow("Jitter", icon: "waveform.path", value: entry.jitterMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                optionalMetricRow("Data Used", icon: "externaldrive", value: entry.bytesTransferred.map { SpeedFormat.bytes(UInt64(max(0, $0))) })
             }
             Section("Network Quality") {
                 if let quality = entry.quality {
-                    gradeRow(String(localized: "Video Streaming"), grade: quality.videoStreaming)
-                    gradeRow(String(localized: "Online Gaming"), grade: quality.onlineGaming)
-                    gradeRow(String(localized: "Video Chatting"), grade: quality.videoChatting)
+                    gradeRow("Video Streaming", grade: quality.videoStreaming)
+                    gradeRow("Online Gaming", grade: quality.onlineGaming)
+                    gradeRow("Video Chatting", grade: quality.videoChatting)
                 } else {
                     LabeledContent {
                         Text("Not measured")
@@ -652,7 +652,7 @@ private struct HistoryDetailView: View {
         }
     }
 
-    private func metricRow(_ name: String, icon: String, value: String) -> some View {
+    private func metricRow(_ name: LocalizedStringResource, icon: String, value: String) -> some View {
         LabeledContent {
             Text(value)
                 .font(.title3.weight(.semibold))
@@ -663,9 +663,9 @@ private struct HistoryDetailView: View {
         }
     }
 
-    private func gradeRow(_ name: String, grade: QualityGrade) -> some View {
+    private func gradeRow(_ name: LocalizedStringResource, grade: QualityGrade) -> some View {
         LabeledContent(name) {
-            Text(grade.rawValue)
+            Text(grade.displayName)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(grade.textColor(scheme: colorScheme, contrast: colorSchemeContrast))
         }
@@ -674,7 +674,7 @@ private struct HistoryDetailView: View {
     /// Missing measurements (such as jitter from a single probe or fields
     /// absent in migrated rows) read as "Not measured", never as 0.
     @ViewBuilder
-    private func optionalMetricRow(_ name: String, icon: String, value: String?) -> some View {
+    private func optionalMetricRow(_ name: LocalizedStringResource, icon: String, value: String?) -> some View {
         if let value {
             metricRow(name, icon: icon, value: value)
         } else {
