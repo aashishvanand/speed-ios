@@ -2,7 +2,8 @@ import Foundation
 import Observation
 
 /// Orchestrates a full Cloudflare speed test run: idle latency, download
-/// (with loaded latency), upload (with loaded latency).
+/// (with loaded latency), upload (with loaded latency), and optionally both at
+/// once (loaded latency only).
 ///
 /// `@Observable` rather than `ObservableObject`: live ticks land at 5 Hz, and
 /// Observation invalidates only the views that actually read the property that
@@ -18,6 +19,9 @@ public final class SpeedTestRunner {
     public private(set) var result: TestResult?
     /// How the current run, or the one whose result is showing, uses the link.
     public private(set) var mode: TestMode = .full
+    /// Whether the current run, or the one whose result is showing, has the
+    /// phase that tests both directions at once.
+    public private(set) var includesBothDirections = false
     /// True when `.finished` was reached by cancelling a newer run, so
     /// `result` is the earlier one shown again rather than a new measurement
     /// to save or announce.
@@ -33,6 +37,7 @@ public final class SpeedTestRunner {
     /// overlaying on the live throughput graph. Bounded at `maxLatencySamples`.
     public private(set) var downloadLatencySamples: [Double] = []
     public private(set) var uploadLatencySamples: [Double] = []
+    public private(set) var bothDirectionsLatencySamples: [Double] = []
     private static let maxLatencySamples = 120
 
     public var isRunning: Bool {
@@ -115,7 +120,9 @@ public final class SpeedTestRunner {
         }
     }
 
-    public func start(mode: TestMode = .full) {
+    /// - Parameter bothDirections: Adds a phase that downloads and uploads at
+    ///   once. Ignored for modes that don't allow it.
+    public func start(mode: TestMode = .full, bothDirections: Bool = false) {
         if phase == .finished, let result {
             lastFinishedRun = FinishedRun(
                 result: result,
@@ -131,6 +138,7 @@ public final class SpeedTestRunner {
         stopTasks()
         result = nil
         self.mode = mode
+        includesBothDirections = bothDirections && mode.allowsBothDirections
         isShowingPreviousResult = false
         meta = NetworkMeta()
         fetchedMeta = NetworkMeta()
@@ -142,11 +150,13 @@ public final class SpeedTestRunner {
         uploadSamples = []
         downloadLatencySamples = []
         uploadLatencySamples = []
+        bothDirectionsLatencySamples = []
         // Flip to running synchronously, so the UI reflects the tap at once
         // and a second tap sees a run in progress.
         phase = .connecting
         let id = currentRunID
-        runTask = Task { await run(id: id, mode: mode) }
+        let bothDirections = includesBothDirections
+        runTask = Task { await run(id: id, mode: mode, bothDirections: bothDirections) }
     }
 
     /// Stops the current run immediately and shows the last finished run
@@ -160,6 +170,7 @@ public final class SpeedTestRunner {
         }
         result = last.result
         mode = last.result.mode
+        includesBothDirections = last.result.bothDirections != nil
         meta = last.result.meta
         downloadMbps = last.downloadMbps
         uploadMbps = last.uploadMbps
@@ -189,16 +200,18 @@ public final class SpeedTestRunner {
     /// Screenshot hook: puts the runner into a given state without any
     /// network traffic, so App Store screenshots show representative numbers
     /// and no real IP address. Compiled out of release builds.
-    public func showDemoState(phase: TestPhase, result: TestResult?, downloadSamples: [Double], uploadSamples: [Double], latencyMs: Double, downloadLatencySamples: [Double] = [], uploadLatencySamples: [Double] = []) {
+    public func showDemoState(phase: TestPhase, result: TestResult?, downloadSamples: [Double], uploadSamples: [Double], latencyMs: Double, downloadLatencySamples: [Double] = [], uploadLatencySamples: [Double] = [], bothDirectionsLatencySamples: [Double] = []) {
         stopTasks()
         self.result = result
         self.mode = result?.mode ?? .full
+        self.includesBothDirections = phase == .bothDirections || result?.bothDirections != nil
         self.isShowingPreviousResult = false
         self.meta = result?.meta ?? NetworkMeta()
         self.downloadSamples = downloadSamples
         self.uploadSamples = uploadSamples
         self.downloadLatencySamples = downloadLatencySamples
         self.uploadLatencySamples = uploadLatencySamples
+        self.bothDirectionsLatencySamples = bothDirectionsLatencySamples
         self.downloadMbps = downloadSamples.last ?? 0
         self.uploadMbps = uploadSamples.last ?? 0
         self.latencyMs = latencyMs
@@ -217,12 +230,15 @@ public final class SpeedTestRunner {
         case latency(Double)
         case downloadLatency(Double)
         case uploadLatency(Double)
+        case bothDirectionsLatency(Double)
+        /// Both phases' final speeds, to show in place of their last ticks.
+        case measuredSpeeds(download: Double, upload: Double)
         case download(Double)
         case upload(Double)
         case headerMeta(NetworkMeta)
     }
 
-    private func run(id: Int, mode: TestMode) async {
+    private func run(id: Int, mode: TestMode, bothDirections: Bool) async {
         // Cancelled before it even started: touch nothing.
         guard isCurrent(id) else { return }
         let config = config.applying(mode)
@@ -307,7 +323,7 @@ public final class SpeedTestRunner {
             phase = .failed(failure)
             return
         }
-        let dlLatency = await Self.value(of: downloadProbes)
+        let dlLatency = await summary(of: downloadProbes)
         guard isCurrent(id) else { return }
 
         phase = .upload
@@ -332,8 +348,19 @@ public final class SpeedTestRunner {
             phase = .failed(failure)
             return
         }
-        let ulLatency = await Self.value(of: uploadProbes)
+        let ulLatency = await summary(of: uploadProbes)
         guard isCurrent(id) else { return }
+
+        var bothDirectionsResult: BothDirectionsResult?
+        if bothDirections {
+            // Through the stream, so it lands after any tick still queued.
+            sink.yield(.measuredSpeeds(download: download.summary.p90Mbps, upload: upload.summary.meanMbps))
+            phase = .bothDirections
+            bothDirectionsResult = await runBothDirectionsPhase(client: client, config: config, lossWatch: lossWatch) { ms in
+                sink.yield(.bothDirectionsLatency(ms))
+            }
+            guard isCurrent(id) else { return }
+        }
 
         // Publish with whatever metadata has landed. Anything still in flight
         // gets a short, real grace period, then is cancelled. (Awaiting a
@@ -360,20 +387,11 @@ public final class SpeedTestRunner {
             download: download.summary,
             downloadLoadedLatency: dlLatency,
             upload: upload.summary,
-            uploadLoadedLatency: ulLatency
+            uploadLoadedLatency: ulLatency,
+            bothDirections: bothDirectionsResult
         )
         latencyMs = idleLatency.avgMs
         phase = .finished
-    }
-
-    /// Waits for `probes`, cancelling them if the run is cancelled meanwhile:
-    /// they're a separate task, so that doesn't happen by itself.
-    private static func value(of probes: Task<LatencySummary?, Never>) async -> LatencySummary? {
-        await withTaskCancellationHandler {
-            await probes.value
-        } onCancel: {
-            probes.cancel()
-        }
     }
 
     /// Why a throughput phase can't stand as a measurement, or nil if it can.
@@ -393,6 +411,13 @@ public final class SpeedTestRunner {
             latencyMs = ms
             if uploadLatencySamples.count >= Self.maxLatencySamples { uploadLatencySamples.removeFirst() }
             uploadLatencySamples.append(ms)
+        case .bothDirectionsLatency(let ms):
+            latencyMs = ms
+            if bothDirectionsLatencySamples.count >= Self.maxLatencySamples { bothDirectionsLatencySamples.removeFirst() }
+            bothDirectionsLatencySamples.append(ms)
+        case .measuredSpeeds(let download, let upload):
+            downloadMbps = download
+            uploadMbps = upload
         case .download(let mbps):
             downloadMbps = mbps
             downloadSamples.append(mbps)

@@ -7,7 +7,7 @@ import Foundation
 /// formula is neutralized first: ISP names come from Cloudflare's `/meta`
 /// and place names are typed in, and a value like `=HYPERLINK(…)` must open as text, not run.
 public enum HistoryCSV {
-    public static let header = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp,download_loaded_latency_ms,upload_loaded_latency_ms,colo,city,bytes_transferred,video_streaming,online_gaming,video_chatting,test_type,name"
+    public static let header = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp,download_loaded_latency_ms,upload_loaded_latency_ms,colo,city,bytes_transferred,video_streaming,online_gaming,video_chatting,test_type,name,both_directions_loaded_latency_ms"
 
     public static func csv(_ entries: [TestHistoryEntry]) -> String {
         csv(entries.map(Row.init))
@@ -35,6 +35,8 @@ public enum HistoryCSV {
         public var testType: String
         /// The name the user gave the result.
         public var placeName: String?
+        /// Empty when the run didn't test both directions at once.
+        public var bothDirectionsLoadedLatencyMs: Double?
 
         public init(
             date: Date,
@@ -53,7 +55,8 @@ public enum HistoryCSV {
             onlineGaming: String? = nil,
             videoChatting: String? = nil,
             testType: String = TestMode.full.rawValue,
-            placeName: String? = nil
+            placeName: String? = nil,
+            bothDirectionsLoadedLatencyMs: Double? = nil
         ) {
             self.date = date
             self.connection = connection
@@ -72,6 +75,7 @@ public enum HistoryCSV {
             self.videoChatting = videoChatting
             self.testType = testType
             self.placeName = placeName
+            self.bothDirectionsLoadedLatencyMs = bothDirectionsLoadedLatencyMs
         }
 
         init(_ entry: TestHistoryEntry) {
@@ -93,7 +97,8 @@ public enum HistoryCSV {
                 onlineGaming: quality?.onlineGaming.rawValue,
                 videoChatting: quality?.videoChatting.rawValue,
                 testType: entry.testMode.rawValue,
-                placeName: entry.placeName
+                placeName: entry.placeName,
+                bothDirectionsLoadedLatencyMs: entry.bothDirectionsLoadedLatencyMs
             )
         }
     }
@@ -121,6 +126,7 @@ public enum HistoryCSV {
                 text(row.videoChatting ?? ""),
                 text(row.testType),
                 text(row.placeName ?? ""),
+                row.bothDirectionsLoadedLatencyMs.map { String($0) } ?? "",
             ]
             lines.append(fields.map(escape).joined(separator: ","))
         }

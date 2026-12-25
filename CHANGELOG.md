@@ -29,6 +29,12 @@ store "What's New" text stays "First release."
   Very fast connections may read lower than in a full test.
 - **Single connection test.** Under Options → Test Type: measures what one
   download or video stream gets, rather than everything the link can carry.
+- **Latency with both directions busy.** Options → Also Test Both Directions at
+  Once adds 8 s of downloading and uploading together, as when a backup runs
+  during a video call. The latency has its own row, counts towards the
+  bufferbloat grade when it's the worst, and shows in History, on shared images
+  and in a new column at the end of the CSV export. Off by default, because it
+  adds time and data. Light tests leave it out.
 - **Results say which kind of test they came from**, on the result screen, in
   History, on shared images, in Shortcuts and in a new `test_type` column in
   the CSV export.
@@ -39,7 +45,7 @@ store "What's New" text stays "First release."
 - **History can be filtered** by connection, network and test type. The filter
   stays on until you change it. Export still includes every result.
 - **Results can be named**, such as "Living room". The name shows in History
-  and in a new `name` column at the end of the CSV export.
+  and in a new `name` column in the CSV export.
 - **Cancelling a test brings back the last result** instead of leaving an
   empty screen.
 - **Deleting a result from History can be undone** for a few seconds.

@@ -3,12 +3,12 @@ import SwiftData
 import CFSpeedKit
 
 /// Debug-only screenshot mode. Launch with `-demo result`, `-demo download`,
-/// `-demo details` or `-demo history` (scripts/take-screenshots.sh does) to show made-up but
+/// `-demo both`, `-demo details` or `-demo history` (scripts/take-screenshots.sh does) to show made-up but
 /// representative numbers with no network traffic, no automatic test, and no
 /// real IP address on screen. Release builds compile all of this out.
 enum ScreenshotDemo {
     enum Scene: String {
-        case result, download, details, history
+        case result, download, both, details, history
     }
 
     #if DEBUG
@@ -21,6 +21,9 @@ enum ScreenshotDemo {
     /// `-demoMode light` or `-demoMode single_connection` labels the made-up
     /// result, and its row in History, as that kind of test.
     static let mode = UserDefaults.standard.string(forKey: "demoMode").flatMap(TestMode.init(rawValue:)) ?? .full
+    /// `-demoBothDirections YES` adds the phase that tests both at once to the
+    /// made-up result and its row in History.
+    static let hasBothDirections = UserDefaults.standard.bool(forKey: "demoBothDirections")
     #endif
 
     static var isActive: Bool { scene != nil }
@@ -83,7 +86,9 @@ enum ScreenshotDemo {
                 city: "San Jose",
                 bytesTransferred: Int64((down + up) * 1_000_000),
                 testMode: offset == rows[0].0 ? mode : .full,
-                placeName: type == .wiredEthernet ? "Desk" : nil
+                placeName: type == .wiredEthernet ? "Desk" : nil,
+                testedBothDirections: offset == rows[0].0 && hasBothDirections,
+                bothDirectionsLoadedLatencyMs: offset == rows[0].0 && hasBothDirections ? 84.2 : nil
             ))
         }
         try? context.save()
@@ -98,6 +103,8 @@ enum ScreenshotDemo {
         switch scene {
         case .download:
             runner.showDemoState(phase: .download, result: nil, downloadSamples: Array(download.prefix(27)), uploadSamples: [], latencyMs: 19, downloadLatencySamples: [12.4, 15.8, 21.5, 19.8, 24.1, 20.3, 22.7, 19.1])
+        case .both:
+            runner.showDemoState(phase: .bothDirections, result: nil, downloadSamples: download, uploadSamples: upload, latencyMs: 82, bothDirectionsLatencySamples: [31.2, 58.4, 79.9, 91.3, 86.5, 88.1, 82.0])
         case .result, .details, .history:
             runner.showDemoState(phase: .finished, result: result, downloadSamples: download, uploadSamples: upload, latencyMs: 11)
         }
@@ -121,7 +128,8 @@ enum ScreenshotDemo {
         download: ThroughputSummary(bytes: 452_000_000, durationSeconds: 8, meanMbps: 452.1, medianMbps: 468.9, p25Mbps: 431.2, p75Mbps: 479.5, p90Mbps: 487.3),
         downloadLoadedLatency: LatencySummary(samples: [18.2, 21.5, 19.8, 24.1, 20.3, 22.7, 19.1, 23.4, 20.9, 21.8]),
         upload: ThroughputSummary(bytes: 86_000_000, durationSeconds: 8, meanMbps: 92.4, medianMbps: 93.1, p25Mbps: 87.6, p75Mbps: 97.2, p90Mbps: 101.5),
-        uploadLoadedLatency: LatencySummary(samples: [24.6, 27.9, 25.3, 29.8, 26.1, 28.4, 25.7, 27.2, 26.8, 30.1])
+        uploadLoadedLatency: LatencySummary(samples: [24.6, 27.9, 25.3, 29.8, 26.1, 28.4, 25.7, 27.2, 26.8, 30.1]),
+        bothDirections: hasBothDirections ? BothDirectionsResult(bytes: 410_000_000, loadedLatency: LatencySummary(samples: [58.4, 79.9, 91.3, 86.5, 88.1, 82.0, 84.4])) : nil
     )
 
     /// A plausible throughput trace: a TCP ramp-up, then noise around the peak.

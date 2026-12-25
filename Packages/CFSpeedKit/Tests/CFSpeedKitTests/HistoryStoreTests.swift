@@ -251,6 +251,70 @@ struct HistoryStoreTests {
         #expect(entries.first?.placeName == nil)
     }
 
+    /// The version with place names but no phase testing both directions.
+    @Test func migratesAVersionFiveStore() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        do {
+            let v5 = Schema(versionedSchema: HistorySchemaV5.self)
+            let container = try ModelContainer(for: v5, configurations: ModelConfiguration(schema: v5, url: url, cloudKitDatabase: .none))
+            let context = ModelContext(container)
+            context.insert(HistorySchemaV5.TestHistoryEntry(
+                date: Date(timeIntervalSince1970: 1_000_000), downloadMbps: 250, uploadMbps: 50,
+                pingMs: 12, jitterMs: 2, ispName: "Legacy ISP", connectionType: .wifi,
+                testMode: .singleConnection, placeName: "Attic"
+            ))
+            try context.save()
+        }
+        let container = try HistoryStore.open(at: url)
+        let entries = try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>())
+        #expect(entries.count == 1)
+        #expect(entries.first?.downloadMbps == 250)
+        #expect(entries.first?.testMode == .singleConnection)
+        #expect(entries.first?.placeName == "Attic")
+        #expect(entries.first?.testedBothDirections == false)
+        #expect(entries.first?.bothDirectionsLoadedLatencyMs == nil)
+    }
+
+    @Test func knowsAnUnmeasuredPhaseFromOneThatNeverRan() throws {
+        func saved(_ both: BothDirectionsResult?) throws -> (tested: Bool, latencyMs: Double?) {
+            let result = TestResult(
+                meta: NetworkMeta(), idleLatency: LatencySummary(samples: [10, 10])!,
+                download: .zero, downloadLoadedLatency: nil, upload: .zero, uploadLoadedLatency: nil,
+                bothDirections: both
+            )
+            let container = HistoryStore.previewContainer()
+            HistoryStore.record(TestHistoryEntry(result: result, connectionType: .wifi).copy(), in: container.mainContext)
+            let row = try #require(try container.mainContext.fetch(FetchDescriptor<TestHistoryEntry>()).first)
+            return (row.testedBothDirections, row.bothDirectionsLoadedLatencyMs)
+        }
+        let unmeasured = try saved(BothDirectionsResult(bytes: 1, loadedLatency: nil))
+        #expect(unmeasured.tested)
+        #expect(unmeasured.latencyMs == nil)
+        #expect(try !saved(nil).tested)
+    }
+
+    @Test func keepsLatencyInBothDirections() throws {
+        let result = TestResult(
+            meta: NetworkMeta(),
+            idleLatency: LatencySummary(samples: [10, 10])!,
+            download: .zero, downloadLoadedLatency: LatencySummary(samples: [20]),
+            upload: .zero, uploadLoadedLatency: LatencySummary(samples: [30]),
+            bothDirections: BothDirectionsResult(bytes: 123, loadedLatency: LatencySummary(samples: [90]))
+        )
+        let container = HistoryStore.previewContainer()
+        let added = TestHistoryEntry(result: result, connectionType: .wifi)
+        #expect(added.copy().bothDirectionsLoadedLatencyMs == 90)
+        // The chart compares runs, and most don't have this phase.
+        #expect(added.worstLoadedLatencyMs == 30)
+        HistoryStore.record(added, in: container.mainContext)
+        let saved = try #require(try ModelContext(container).fetch(FetchDescriptor<TestHistoryEntry>()).first)
+        #expect(saved.bothDirectionsLoadedLatencyMs == 90)
+        #expect(saved.bytesTransferred == 123)
+        #expect(saved.quality == result.quality)
+        #expect(HistoryCSV.csv([saved]).hasSuffix(",full,,90.0"))
+    }
+
     @Test func renameTrimsSavesAndClears() throws {
         let container = HistoryStore.previewContainer()
         let context = container.mainContext

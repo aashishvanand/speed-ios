@@ -19,6 +19,7 @@ struct ShareCardData: Identifiable, Sendable {
     let idleLatencyMs: Double
     let downloadLoadedLatencyMs: Double?
     let uploadLoadedLatencyMs: Double?
+    let bothDirectionsLoadedLatencyMs: Double?
     let quality: NetworkQuality?
     let dataCenter: String?
     let ispName: String?
@@ -31,6 +32,7 @@ struct ShareCardData: Identifiable, Sendable {
         self.idleLatencyMs = result.idleLatency.medianMs
         self.downloadLoadedLatencyMs = result.downloadLoadedLatency?.medianMs
         self.uploadLoadedLatencyMs = result.uploadLoadedLatency?.medianMs
+        self.bothDirectionsLoadedLatencyMs = result.bothDirections?.loadedLatency?.medianMs
         self.quality = result.quality
         self.dataCenter = Self.formatDataCenter(city: result.meta.city, colo: result.meta.colo)
         self.ispName = result.meta.ispName
@@ -44,6 +46,7 @@ struct ShareCardData: Identifiable, Sendable {
         self.idleLatencyMs = entry.pingMs
         self.downloadLoadedLatencyMs = entry.downloadLoadedLatencyMs
         self.uploadLoadedLatencyMs = entry.uploadLoadedLatencyMs
+        self.bothDirectionsLoadedLatencyMs = entry.bothDirectionsLoadedLatencyMs
         self.quality = entry.quality
         self.dataCenter = Self.formatDataCenter(city: entry.city, colo: entry.colo)
         self.ispName = entry.ispName
@@ -229,6 +232,9 @@ private struct ShareResultCard: View {
                 }
                 if let ulLoaded = data.uploadLoadedLatencyMs {
                     detailRow(label: "Loaded (Upload)", value: SpeedFormat.milliseconds(ulLoaded, fractionDigits: 1))
+                }
+                if let bothLoaded = data.bothDirectionsLoadedLatencyMs {
+                    detailRow(label: "Loaded (Both)", value: SpeedFormat.milliseconds(bothLoaded, fractionDigits: 1))
                 }
             }
             .padding(14)

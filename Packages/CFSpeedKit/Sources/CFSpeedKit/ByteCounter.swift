@@ -16,7 +16,10 @@ final class ByteCounter: Sendable {
         var total: UInt64 = 0
         /// Bytes per sampling tick; the last entry is the tick still open.
         var ticks: [UInt64] = [0]
+        /// Bytes taken back by `subtract`: not throughput, but still data used.
+        var refused: UInt64 = 0
         var errors: UInt64 = 0
+        var lastRequestFailed = false
         var lastRejectedStatus: Int?
         var accepted = 0
         var lastTransportErrorAt: ContinuousClock.Instant?
@@ -46,6 +49,7 @@ final class ByteCounter: Sendable {
     func subtract(_ bytesByTick: [Int: UInt64]) {
         state.withLock { state in
             for (tick, n) in bytesByTick where state.ticks.indices.contains(tick) {
+                state.refused &+= n
                 state.total -= min(n, state.total)
                 state.ticks[tick] -= min(n, state.ticks[tick])
             }
@@ -66,7 +70,20 @@ final class ByteCounter: Sendable {
     }
 
     func recordError() {
-        state.withLock { $0.errors += 1 }
+        state.withLock {
+            $0.errors += 1
+            $0.lastRequestFailed = true
+        }
+    }
+
+    /// Whether the latest news from any request was a failure, dropped or
+    /// refused, with none accepted since.
+    var lastRequestFailed: Bool {
+        state.withLock { $0.lastRequestFailed }
+    }
+
+    var refusedBytes: UInt64 {
+        state.withLock { $0.refused }
     }
 
     /// A request that failed on the wire (dropped connection, timeout, no
@@ -76,6 +93,7 @@ final class ByteCounter: Sendable {
         let failure = TestFailure(probeError: error)
         state.withLock {
             $0.errors += 1
+            $0.lastRequestFailed = true
             $0.lastTransportErrorAt = .now
             $0.lastTransportFailure = failure
         }
@@ -93,6 +111,7 @@ final class ByteCounter: Sendable {
     func recordAccepted() {
         state.withLock {
             $0.accepted += 1
+            $0.lastRequestFailed = false
             $0.lastResponseAt = .now
         }
     }
@@ -105,6 +124,7 @@ final class ByteCounter: Sendable {
     func recordRejection(status: Int) {
         state.withLock {
             $0.errors += 1
+            $0.lastRequestFailed = true
             $0.lastRejectedStatus = status
             $0.lastResponseAt = .now
         }

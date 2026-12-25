@@ -13,6 +13,8 @@ struct PhaseOutcome: Sendable {
     var acceptedRequests: Int = 0
     /// The phase ended before its duration because its byte budget was spent.
     var reachedByteLimit = false
+    /// Requests were failing when the phase ended, with none accepted since.
+    var endedInFailure = false
 
     /// Why this phase can't stand as a measurement, or nil if it can.
     ///
@@ -400,12 +402,15 @@ func measureThroughput(
         summary.p90Mbps = max(summary.p90Mbps, summary.meanMbps)
     }
 
+    summary.refusedBytes = counter.refusedBytes
+
     return PhaseOutcome(
         summary: summary,
         lastRejectedStatus: counter.lastRejectedStatus,
         failure: failure,
         acceptedRequests: counter.acceptedRequests,
-        reachedByteLimit: reachedByteLimit
+        reachedByteLimit: reachedByteLimit,
+        endedInFailure: counter.lastRequestFailed
     )
 }
 

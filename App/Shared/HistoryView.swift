@@ -549,6 +549,10 @@ private struct HistoryDetailView: View {
                 metricRow("Idle Latency", icon: "timer", value: SpeedFormat.milliseconds(entry.pingMs))
                 optionalMetricRow(String(localized: "During download"), icon: "arrow.down.to.line", value: entry.downloadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
                 optionalMetricRow(String(localized: "During upload"), icon: "arrow.up.to.line", value: entry.uploadLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                // Only for runs that tested it, unlike the rows every run has.
+                if entry.testedBothDirections {
+                    optionalMetricRow(String(localized: "During both"), icon: "arrow.up.arrow.down", value: entry.bothDirectionsLoadedLatencyMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
+                }
                 optionalMetricRow(String(localized: "Jitter"), icon: "waveform.path", value: entry.jitterMs.map { SpeedFormat.milliseconds($0, fractionDigits: 1) })
                 optionalMetricRow(String(localized: "Data Used"), icon: "externaldrive", value: entry.bytesTransferred.map { SpeedFormat.bytes(UInt64(max(0, $0))) })
             }

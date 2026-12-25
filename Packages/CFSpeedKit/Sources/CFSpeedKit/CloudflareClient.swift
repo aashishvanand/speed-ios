@@ -27,9 +27,10 @@ final class CloudflareClient: Sendable {
 
     /// Per-host connection limit: one per throughput worker, plus room for
     /// the loaded-latency probe and the three metadata calls so they never
-    /// queue behind transfers.
+    /// queue behind transfers. At least two workers, because a single
+    /// connection run can use one each way at once.
     static func maxConnections(forConcurrency concurrency: Int) -> Int {
-        concurrency + 4
+        max(concurrency, 2) + 4
     }
 
     /// - Parameter protocolClasses: test hook — routes the session through

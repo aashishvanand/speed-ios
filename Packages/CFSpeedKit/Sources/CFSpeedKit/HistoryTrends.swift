@@ -53,7 +53,9 @@ public enum HistoryTrend: Sendable {
 }
 
 extension TestHistoryEntry {
-    /// The worse of the two loaded latencies, or `nil` if neither was measured.
+    /// The worse of the download and upload loaded latencies, or `nil` if
+    /// neither was measured. Leaves out both directions at once, which only
+    /// some runs test: turning that on would read as the link getting worse.
     public var worstLoadedLatencyMs: Double? {
         [downloadLoadedLatencyMs, uploadLoadedLatencyMs].compactMap { $0 }.max()
     }

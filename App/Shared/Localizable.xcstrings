@@ -4,6 +4,9 @@
     ", download loaded latency %@ milliseconds" : {
 
     },
+    ", loaded latency in both directions at once %@ milliseconds" : {
+
+    },
     ", upload loaded latency %@ milliseconds" : {
 
     },
@@ -101,6 +104,9 @@
     "A light test uses at most %@ each way. Other tests move as much data as this link can carry for about 16 seconds: about 1 GB each way at 1 Gbps, far less at typical cellular speeds." : {
 
     },
+    "A light test uses at most %@ each way. Other tests move as much data as this link can carry for about 24 seconds: about 2 GB each way at 1 Gbps, far less at typical cellular speeds." : {
+
+    },
     "A light test uses little data, so fast connections may read lower." : {
 
     },
@@ -111,6 +117,9 @@
 
     },
     "Allow running on cellular, hotspot, or Low Data Mode connections." : {
+
+    },
+    "Also Test Both Directions at Once" : {
 
     },
     "Any Connection" : {
@@ -207,6 +216,9 @@
           }
         }
       }
+    },
+    "During both" : {
+
     },
     "During download" : {
 
