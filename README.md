@@ -29,6 +29,10 @@ scoring.
 - **Test types.** Options → Test Type has Full, Light (at most 25 MB each way,
   also offered when the network is metered) and Single Connection (what one
   download or stream gets).
+- **Both directions at once.** Options → Also Test Both Directions at Once adds
+  8 s of downloading and uploading together, and reports the latency meanwhile.
+  Home links often struggle most then, as in a video call during a backup. Off
+  by default, because it adds time and data.
 - **Local history.** The last 200 results, stored on the device only, with a
   chart of speed and loaded latency over time, filters by connection, network
   and test type, and an optional name for each result.
@@ -66,6 +70,15 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
   read lower. Latency probes and metadata add a little on top.
 - **Single connection.** The same test with one worker instead of 6. Each worker
   has its own HTTP/1.1 connection.
+- **Both directions at once.** The optional last phase splits the usual workers,
+  3 downloading and 3 uploading for 8 s (one each in a single connection test),
+  so latency probes don't queue behind extra connections. It reports latency
+  only, and its data counts towards the data used. The bufferbloat grade and the
+  note on video calls use it when it's the worst of the three; the quality grades
+  don't, so they stay comparable with speed.cloudflare.com and with runs without
+  it. A light test skips it, to stay within its limit. If the phase is refused or
+  the connection drops during it, the result keeps its speeds and shows this
+  latency as not measured.
 - **Jitter.** The mean absolute difference between consecutive idle-latency
   samples.
 - **Quality grades.** A direct port of the AIM scoring tables in
@@ -213,7 +226,7 @@ a Cloudflare Worker, and its source is in the private `speed-website` repository
 privacy-label and review answers.
 `scripts/generate-icons.swift` draws every app icon, and
 `scripts/take-screenshots.sh` captures store screenshots from a Debug-only
-demo mode (`-demo result|download|details|history`) with sample data.
+demo mode (`-demo result|download|both|details|history`) with sample data.
 
 ## Acknowledgments
 

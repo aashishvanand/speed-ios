@@ -132,6 +132,8 @@ public enum TestPhase: Sendable, Equatable {
     case latency
     case download
     case upload
+    /// Downloads and uploads at the same time. Only in runs that ask for it.
+    case bothDirections
     case finished
     case failed(TestFailure)
 }
@@ -412,6 +414,12 @@ public struct TestResult: Sendable, Equatable {
     public var downloadLoadedLatency: LatencySummary?
     public var upload: ThroughputSummary
     public var uploadLoadedLatency: LatencySummary?
+    /// `nil` when the run didn't include the phase that tests both at once.
+    public var bothDirections: BothDirectionsResult?
+    /// Cloudflare's grades, which take loaded latency from the download and
+    /// upload phases only, so they compare between runs with and without
+    /// `bothDirections`.
+    ///
     /// `nil` when a metric the scoring tables need wasn't measured. The UI
     /// hides the quality card rather than showing a grade we can't justify.
     public var quality: NetworkQuality?
@@ -425,16 +433,17 @@ public struct TestResult: Sendable, Equatable {
     /// far above the link's rate, so a percentile reports one or the other.
     public var uploadMbps: Double { upload.meanMbps }
 
-    /// Every byte the download and upload phases moved, ramp-up included.
-    public var bytesTransferred: UInt64 { download.bytes &+ upload.bytes }
+    /// Every byte the transfer phases moved, ramp-up included.
+    public var bytesTransferred: UInt64 { download.bytes &+ upload.bytes &+ (bothDirections?.bytes ?? 0) }
 
-    /// Larger of download and upload loaded median minus idle median, clamped
-    /// at 0, or `nil` when no loaded-latency probe returned.
+    /// Largest loaded median (download, upload, or both at once) minus idle
+    /// median, clamped at 0, or `nil` when no loaded-latency probe returned.
     public var loadedLatencyIncreaseMs: Double? {
         Self.loadedLatencyIncreaseMs(
             idleMedianMs: idleLatency.medianMs,
             downloadLoadedMedianMs: downloadLoadedLatency?.medianMs,
-            uploadLoadedMedianMs: uploadLoadedLatency?.medianMs
+            uploadLoadedMedianMs: uploadLoadedLatency?.medianMs,
+            bothLoadedMedianMs: bothDirections?.loadedLatency?.medianMs
         )
     }
 
@@ -447,15 +456,16 @@ public struct TestResult: Sendable, Equatable {
     public static func loadedLatencyIncreaseMs(
         idleMedianMs: Double,
         downloadLoadedMedianMs: Double?,
-        uploadLoadedMedianMs: Double?
+        uploadLoadedMedianMs: Double?,
+        bothLoadedMedianMs: Double? = nil
     ) -> Double? {
-        let loadedMedians = [downloadLoadedMedianMs, uploadLoadedMedianMs].compactMap { $0 }
+        let loadedMedians = [downloadLoadedMedianMs, uploadLoadedMedianMs, bothLoadedMedianMs].compactMap { $0 }
         // `max` can turn a NaN into 0, which would grade a broken measurement A+.
         guard idleMedianMs.isFinite, loadedMedians.allSatisfy(\.isFinite) else { return nil }
         return loadedMedians.max().map { max(0, $0 - idleMedianMs) }
     }
 
-    public init(date: Date = .now, mode: TestMode = .full, meta: NetworkMeta, idleLatency: LatencySummary, download: ThroughputSummary, downloadLoadedLatency: LatencySummary?, upload: ThroughputSummary, uploadLoadedLatency: LatencySummary?) {
+    public init(date: Date = .now, mode: TestMode = .full, meta: NetworkMeta, idleLatency: LatencySummary, download: ThroughputSummary, downloadLoadedLatency: LatencySummary?, upload: ThroughputSummary, uploadLoadedLatency: LatencySummary?, bothDirections: BothDirectionsResult? = nil) {
         self.date = date
         self.mode = mode
         self.meta = meta
@@ -464,6 +474,7 @@ public struct TestResult: Sendable, Equatable {
         self.downloadLoadedLatency = downloadLoadedLatency
         self.upload = upload
         self.uploadLoadedLatency = uploadLoadedLatency
+        self.bothDirections = bothDirections
 
         let loadedLatencyIncrease = Self.loadedLatencyIncreaseMs(
             idleMedianMs: idleLatency.medianMs,
@@ -490,6 +501,8 @@ public struct SpeedTestConfig: Sendable {
     /// time on a 10 Mbps link as on a 10 Gbps one.
     public var downloadDuration: TimeInterval
     public var uploadDuration: TimeInterval
+    /// Length of the optional phase that runs both directions at once.
+    public var bothDirectionsDuration: TimeInterval
     /// Size each worker requests per download. Large enough that a worker
     /// spends its time transferring rather than starting requests; a
     /// transfer still running at the deadline is cancelled mid-stream.
@@ -504,7 +517,7 @@ public struct SpeedTestConfig: Sendable {
     public var idleLatencyProbeCount: Int
     /// How often throughput is sampled; also the live graph's tick rate.
     public var sampleInterval: TimeInterval
-    /// The most body bytes each throughput phase may move, or `nil` for no
+    /// The most body bytes each throughput phase may move in a direction, or `nil` for no
     /// limit. A phase that reaches it ends early.
     public var maxBytesPerPhase: Int?
 
@@ -519,7 +532,7 @@ public struct SpeedTestConfig: Sendable {
         sampleInterval: 0.2
     )
 
-    public init(baseURL: URL, concurrency: Int, downloadDuration: TimeInterval, uploadDuration: TimeInterval, downloadBytesPerRequest: Int, uploadBytesPerRequest: Int, idleLatencyProbeCount: Int, sampleInterval: TimeInterval, maxBytesPerPhase: Int? = nil) {
+    public init(baseURL: URL, concurrency: Int, downloadDuration: TimeInterval, uploadDuration: TimeInterval, downloadBytesPerRequest: Int, uploadBytesPerRequest: Int, idleLatencyProbeCount: Int, sampleInterval: TimeInterval, maxBytesPerPhase: Int? = nil, bothDirectionsDuration: TimeInterval = 8) {
         self.baseURL = baseURL
         self.concurrency = concurrency
         self.downloadDuration = downloadDuration
@@ -529,6 +542,7 @@ public struct SpeedTestConfig: Sendable {
         self.idleLatencyProbeCount = idleLatencyProbeCount
         self.sampleInterval = sampleInterval
         self.maxBytesPerPhase = maxBytesPerPhase
+        self.bothDirectionsDuration = bothDirectionsDuration
     }
 
     /// Most throughput workers a run will use. Leaves room under the client's
@@ -558,6 +572,7 @@ public struct SpeedTestConfig: Sendable {
         copy.sampleInterval = sampleInterval.isFinite ? min(max(sampleInterval, 0.05), 2) : Self.default.sampleInterval
         copy.downloadDuration = downloadDuration.isFinite ? min(max(downloadDuration, 1), 60) : Self.default.downloadDuration
         copy.uploadDuration = uploadDuration.isFinite ? min(max(uploadDuration, 1), 60) : Self.default.uploadDuration
+        copy.bothDirectionsDuration = bothDirectionsDuration.isFinite ? min(max(bothDirectionsDuration, 1), 60) : Self.default.bothDirectionsDuration
         copy.downloadBytesPerRequest = min(max(downloadBytesPerRequest, 1), Self.maxDownloadBytesPerRequest)
         copy.uploadBytesPerRequest = min(max(uploadBytesPerRequest, 1), Self.maxUploadBytesPerRequest)
         copy.idleLatencyProbeCount = min(max(idleLatencyProbeCount, 1), 50)

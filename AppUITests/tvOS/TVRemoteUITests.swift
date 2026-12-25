@@ -40,10 +40,10 @@ final class TVRemoteUITests: XCTestCase {
     }
 
     func testResultFitsOnOneScreen() {
-        // With a plan set and a light test's note under the title, so
-        // everything optional is on screen too.
-        let app = launch("result", extraArguments: ["-planDownloadMbps", "500", "-planUploadMbps", "100", "-demoMode", "light"])
-        XCTAssertTrue(app.staticTexts["Light test · Fast connections may read lower"].exists)
+        // With a plan set, both directions tested and a note under the title,
+        // so everything optional is on screen too.
+        let app = launch("result", extraArguments: ["-planDownloadMbps", "500", "-planUploadMbps", "100", "-demoMode", "single_connection", "-demoBothDirections", "YES"])
+        XCTAssertTrue(app.staticTexts["Single connection · Speed of one download or stream"].exists)
 
         // Three columns: the numbers, the network cards, then latency, with
         // nothing below the fold.

@@ -87,6 +87,41 @@ final class AccessibilityUITests: XCTestCase {
         }
     }
 
+    func testBothDirectionsIsAnOptionButNotForLightTests() {
+        for (mode, isEnabled) in [("full", true), ("light", false)] {
+            let app = launch("result", extraArguments: ["-testMode", mode])
+            app.buttons["Options"].tap()
+            let toggle = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Also Test Both Directions at Once'")).firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            XCTAssertEqual(toggle.isEnabled, isEnabled, mode)
+            keepScreenshot(app, "Options \(mode)")
+        }
+    }
+
+    func testBothDirectionsResultHasItsOwnRow() {
+        func hasRow(_ app: XCUIApplication) -> Bool {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'During both'")).firstMatch.exists
+        }
+        var app = launch("result", extraArguments: ["-demoBothDirections", "YES"])
+        XCTAssertTrue(hasRow(app))
+        // Its latency is the worst, so it sets the grade.
+        let grade = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Bufferbloat'")).firstMatch
+        XCTAssertTrue("\(grade.label) \(grade.value ?? "")".contains("Grade C"), "\(grade.label) \(grade.value ?? "")")
+
+        app = launch("result")
+        XCTAssertFalse(hasRow(app))
+    }
+
+    func testBothDirectionsWhileRunning() {
+        let app = launch("both")
+        XCTAssertTrue(app.staticTexts["Testing both directions at once…"].exists)
+        XCTAssertEqual(app.otherElements["Loaded Latency"].value as? String, "82 ms")
+        // The speeds already measured stay in view.
+        XCTAssertTrue((app.otherElements["Download"].value as? String ?? "").hasSuffix("Mbps"))
+        XCTAssertTrue((app.otherElements["Upload"].value as? String ?? "").hasSuffix("Mbps"))
+        keepScreenshot(app, "Both directions running")
+    }
+
     func testMapIsInvisibleToAccessibility() {
         // The colo map is decoration; the rows below it say the same in
         // words. Hidden elements contribute nothing to the tree.

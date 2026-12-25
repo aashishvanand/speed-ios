@@ -29,6 +29,9 @@ struct SpeedTestView: View {
     @AppStorage("startsAutomatically") private var startsAutomatically = true
     /// The kind of test the button and automatic starts run.
     @AppStorage("testMode") private var testMode = TestMode.full
+    /// Whether those tests add the phase that downloads and uploads at once.
+    /// Off by default, because it adds 8 s and as much data again.
+    @AppStorage("testsBothDirections") private var testsBothDirections = false
     /// A full test on a link the OS flags as costing money or being kept
     /// down (cellular, a hotspot, Low Data Mode) moves as much data as the
     /// link can carry. Auto-start already refuses those links; this is the
@@ -58,8 +61,8 @@ struct SpeedTestView: View {
     /// The launch-time automatic run is attempted once per launch, as soon as
     /// the network path is known.
     @State private var didConsiderAutoStart = false
-    /// The mode of a run cut short by backgrounding, to pick back up on return.
-    @State private var resumeMode: TestMode?
+    /// The kind of run cut short by backgrounding, to pick back up on return.
+    @State private var interruptedRun: (mode: TestMode, bothDirections: Bool)?
     /// Width of the scrollable area, which decides between one and two columns.
     @State private var availableWidth: CGFloat = 0
     /// Height of the header, so the second column's cards can start level
@@ -163,14 +166,16 @@ struct SpeedTestView: View {
             ) {
                 Button("Light Test") { runner.start(mode: .light) }
                 switch testMode {
-                case .full: Button("Full Test") { runner.start(mode: .full) }
-                case .singleConnection: Button("Single Connection Test") { runner.start(mode: .singleConnection) }
+                case .full: Button("Full Test") { startChosenTest() }
+                case .singleConnection: Button("Single Connection Test") { startChosenTest() }
                 case .light: EmptyView()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 if testMode == .light {
                     Text("A light test uses at most \(Self.lightTestLimit) each way.")
+                } else if testsBothDirections {
+                    Text("A light test uses at most \(Self.lightTestLimit) each way. Other tests move as much data as this link can carry for about 24 seconds: about 2 GB each way at 1 Gbps, far less at typical cellular speeds.")
                 } else {
                     Text("A light test uses at most \(Self.lightTestLimit) each way. Other tests move as much data as this link can carry for about 16 seconds: about 1 GB each way at 1 Gbps, far less at typical cellular speeds.")
                 }
@@ -219,7 +224,7 @@ struct SpeedTestView: View {
             #endif
             if runner.phase == .idle, startsAutomatically, connectivity.allowsAutomaticTest {
                 if acknowledgedPrivacy {
-                    runner.start(mode: testMode)
+                    startChosenTest()
                 } else {
                     privacyNotice = .beforeAutomaticStart
                 }
@@ -234,8 +239,8 @@ struct SpeedTestView: View {
         }
         #if os(iOS)
         .onChange(of: runner.isRunning) { _, running in
-            // A slow run can take 30 s or more (latency budget plus two 8 s
-            // phases), as long as the shortest auto-lock; locking backgrounds
+            // A slow run can take 30 s or more (latency budget plus two or
+            // three 8 s phases), as long as the shortest auto-lock; locking backgrounds
             // the app, which cancels the run. Stay awake only while it runs:
             // finish, cancel and background all end it.
             UIApplication.shared.isIdleTimerDisabled = running
@@ -261,7 +266,7 @@ struct SpeedTestView: View {
                   startsAutomatically, connectivity.allowsAutomaticTest, acknowledgedPrivacy,
                   !ScreenshotDemo.isActive else { return }
             // The same kind of test as the one that failed.
-            runner.start(mode: runner.mode)
+            runner.start(mode: runner.mode, bothDirections: runner.includesBothDirections)
         }
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {
@@ -274,7 +279,7 @@ struct SpeedTestView: View {
                 #if !os(macOS)
                 if runner.isRunning {
                     // Read first: cancelling brings back the last result's mode.
-                    resumeMode = runner.mode
+                    interruptedRun = (runner.mode, runner.includesBothDirections)
                     runner.cancel()
                 }
                 #endif
@@ -283,10 +288,10 @@ struct SpeedTestView: View {
                 // allowed: it may have begun on Wi-Fi and be coming back on
                 // cellular or in Low Data Mode. Otherwise leave the earlier
                 // result up, or stay idle; the subtitle explains why.
-                if let mode = resumeMode {
-                    resumeMode = nil
+                if let run = interruptedRun {
+                    interruptedRun = nil
                     if startsAutomatically, connectivity.allowsAutomaticTest {
-                        runner.start(mode: mode)
+                        runner.start(mode: run.mode, bothDirections: run.bothDirections)
                     }
                 }
             default:
@@ -410,6 +415,7 @@ struct SpeedTestView: View {
         case .latency: text = "Measuring latency"
         case .download: text = "Testing download speed"
         case .upload: text = "Testing upload speed"
+        case .bothDirections: text = "Testing both directions at once"
         case .finished where runner.isShowingPreviousResult:
             text = "Test stopped. Showing the previous result"
         case .finished:
@@ -420,6 +426,9 @@ struct SpeedTestView: View {
             }
             if let ulLoaded = result.uploadLoadedLatency?.medianMs {
                 summary += String(localized: ", upload loaded latency \(SpeedFormat.number(ulLoaded, fractionDigits: 0)) milliseconds")
+            }
+            if let bothLoaded = result.bothDirections?.loadedLatency?.medianMs {
+                summary += String(localized: ", loaded latency in both directions at once \(SpeedFormat.number(bothLoaded, fractionDigits: 0)) milliseconds")
             }
             text = summary + "."
         case .failed(let failure):
@@ -471,6 +480,9 @@ struct SpeedTestView: View {
                 Text("Single Connection").tag(TestMode.singleConnection)
             }
             .pickerStyle(.menu)
+            // A light test leaves it out to keep to its limit.
+            Toggle("Also Test Both Directions at Once", isOn: $testsBothDirections)
+                .disabled(!testMode.allowsBothDirections)
             Toggle("Start Tests Automatically", isOn: $startsAutomatically)
             Toggle("Warn on Metered Networks", isOn: $warnsBeforeMeteredTest)
             Button("Plan Speed…") { showPlanSettings = true }
@@ -754,6 +766,15 @@ struct SpeedTestView: View {
     private func latencySection(_ result: TestResult) -> some View {
         let hasRPM = SpeedFormat.responsivenessRPM(loadedLatencyMs: result.downloadLoadedLatency?.medianMs) != nil
             || SpeedFormat.responsivenessRPM(loadedLatencyMs: result.uploadLoadedLatency?.medianMs) != nil
+            || SpeedFormat.responsivenessRPM(loadedLatencyMs: result.bothDirections?.loadedLatency?.medianMs) != nil
+        #if os(tvOS)
+        // A whole result fits on one TV screen, and with every row, the
+        // router tip and a plan there's no room for this too. The rows
+        // already mark RPM as an estimate.
+        let explainsRPM = hasRPM && result.bufferbloatGrade?.needsRouterTip != true
+        #else
+        let explainsRPM = hasRPM
+        #endif
         return card(title: "Latency Measurements") {
             VStack(spacing: 10) {
                 latencyRow(label: "Unloaded", summary: result.idleLatency)
@@ -761,6 +782,10 @@ struct SpeedTestView: View {
                 latencyRow(label: "During download", summary: result.downloadLoadedLatency, showsRPM: true)
                 Divider()
                 latencyRow(label: "During upload", summary: result.uploadLoadedLatency, showsRPM: true)
+                if let both = result.bothDirections {
+                    Divider()
+                    latencyRow(label: "During both", summary: both.loadedLatency, showsRPM: true)
+                }
                 if let grade = result.bufferbloatGrade, let increase = result.loadedLatencyIncreaseMs {
                     Divider()
                     bufferbloatRow(grade: grade, increaseMs: increase)
@@ -771,7 +796,7 @@ struct SpeedTestView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                if hasRPM {
+                if explainsRPM {
                     Text("RPM is an estimate from loaded latency (60,000 ÷ ms); a full responsiveness test measures it differently.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -868,7 +893,7 @@ struct SpeedTestView: View {
     private var actionButton: some View {
         if isRunning {
             Button(role: .cancel) {
-                resumeMode = nil
+                interruptedRun = nil
                 runner.cancel()
             } label: {
                 Text("Cancel")
@@ -896,6 +921,11 @@ struct SpeedTestView: View {
         }
     }
 
+    /// Starts the kind of test chosen under Options.
+    private func startChosenTest() {
+        runner.start(mode: testMode, bothDirections: testsBothDirections)
+    }
+
     /// A deliberate tap bypasses every automatic-start guard, so metered
     /// links get one pause before the data moves.
     private func requestStart() {
@@ -904,7 +934,7 @@ struct SpeedTestView: View {
         } else if needsMeteredWarning {
             confirmingMeteredStart = true
         } else {
-            runner.start(mode: testMode)
+            startChosenTest()
         }
     }
 
@@ -917,7 +947,7 @@ struct SpeedTestView: View {
         switch reason {
         case .beforeAutomaticStart:
             if runner.phase == .idle, connectivity.allowsAutomaticTest {
-                runner.start(mode: testMode)
+                startChosenTest()
             }
         case .beforeManualStart:
             requestStart()
@@ -984,6 +1014,7 @@ struct SpeedTestView: View {
         case .latency: return "Measuring latency…"
         case .download: return "Testing download speed…"
         case .upload: return "Testing upload speed…"
+        case .bothDirections: return "Testing both directions at once…"
         case .finished:
             guard let result = runner.result else { return "Measured just now" }
             let when = now.timeIntervalSince(result.date) < 60
@@ -1089,6 +1120,7 @@ private struct HeroCard: View {
         case .connecting, .latency: return "Ping"
         case .download: return "Download"
         case .upload: return "Upload"
+        case .bothDirections: return "Loaded Latency"
         case .finished: return runner.mode == .light ? "Download" : "Download, 90th percentile"
         default: return "Speed"
         }
@@ -1111,6 +1143,7 @@ private struct HeroCard: View {
         switch runner.phase {
         case .download: return runner.downloadLatencySamples
         case .upload: return runner.uploadLatencySamples
+        case .bothDirections: return runner.bothDirectionsLatencySamples
         default: return []
         }
     }
@@ -1132,6 +1165,7 @@ private struct HeroCard: View {
         case .connecting, .latency: return "dot.radiowaves.left.and.right"
         case .download: return "arrow.down.circle"
         case .upload: return "arrow.up.circle"
+        case .bothDirections: return "arrow.up.arrow.down.circle"
         case .finished: return "checkmark.circle"
         // Nothing has been measured, so nothing to tick off.
         default: return "gauge.with.needle"
@@ -1143,6 +1177,7 @@ private struct HeroCard: View {
         case .connecting, .latency: return "Ping"
         case .download: return "Download"
         case .upload: return "Upload"
+        case .bothDirections: return "Loaded Latency"
         case .finished: return "Download"
         default: return " "
         }
@@ -1157,6 +1192,10 @@ private struct HeroCard: View {
             return runner.downloadSamples.isEmpty ? "—" : SpeedFormat.value(runner.downloadMbps)
         case .upload:
             return runner.uploadSamples.isEmpty ? "—" : SpeedFormat.value(runner.uploadMbps)
+        case .bothDirections:
+            // This phase measures latency, not speed. Until its first probe
+            // returns, `latencyMs` is still the upload phase's.
+            return runner.bothDirectionsLatencySamples.isEmpty ? "—" : SpeedFormat.number(runner.latencyMs, fractionDigits: 0)
         case .finished:
             return SpeedFormat.value(runner.result?.downloadMbps ?? 0)
         default:
@@ -1166,7 +1205,7 @@ private struct HeroCard: View {
 
     private var heroUnitText: String {
         switch runner.phase {
-        case .connecting, .latency: return "ms"
+        case .connecting, .latency, .bothDirections: return "ms"
         case .download: return SpeedFormat.unit(runner.downloadMbps)
         case .upload: return SpeedFormat.unit(runner.uploadMbps)
         case .finished: return SpeedFormat.unit(runner.result?.downloadMbps ?? 0)
@@ -1192,7 +1231,12 @@ private struct SecondaryStatsRow: View {
             : AnyLayout(HStackLayout(spacing: 12))
         layout {
             statChip(icon: "arrow.up.circle", label: "Upload", value: chipUploadText, samples: runner.phase == .finished ? runner.uploadSamples : [], graphColor: .purple)
-            statChip(icon: "timer", label: latencyLabel, value: chipLatencyText)
+            if runner.phase == .bothDirections {
+                // The hero card has the latency, so show the speed it replaced.
+                statChip(icon: "arrow.down.circle", label: "Download", value: SpeedFormat.text(runner.downloadMbps))
+            } else {
+                statChip(icon: "timer", label: latencyLabel, value: chipLatencyText)
+            }
             statChip(icon: "waveform.path", label: "Jitter", value: chipJitterText)
         }
     }
@@ -1201,7 +1245,7 @@ private struct SecondaryStatsRow: View {
         if let result = runner.result {
             return SpeedFormat.text(result.uploadMbps)
         }
-        if runner.phase == .upload, !runner.uploadSamples.isEmpty {
+        if runner.phase == .upload || runner.phase == .bothDirections, !runner.uploadSamples.isEmpty {
             return SpeedFormat.text(runner.uploadMbps)
         }
         return Self.pending

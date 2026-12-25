@@ -15,6 +15,10 @@ public enum TestMode: String, Codable, Sendable, CaseIterable {
     /// The most body data a light test moves in each direction.
     public static let lightBytesPerPhase = 25_000_000
 
+    /// Whether a run can add the phase that tests both directions at once. A
+    /// light test can't: it promises at most `lightBytesPerPhase` each way.
+    public var allowsBothDirections: Bool { self != .light }
+
     public var displayName: String {
         switch self {
         case .full: return "Full"
