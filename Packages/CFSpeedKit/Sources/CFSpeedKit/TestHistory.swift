@@ -474,17 +474,26 @@ public enum HistoryStore {
 
     /// Opens the store at `url`. If that fails, moves its files aside and
     /// tries once more with an empty store. Nil if both attempts fail.
+    ///
+    /// Either way, results moved aside earlier are added back if this build can
+    /// read them. An older build can't open a newer build's store and moves it
+    /// aside, so without this, going back to an older build and then updating
+    /// again would lose the results.
     @MainActor
     static func openRecovering(at url: URL) -> ModelContainer? {
         do {
-            return try open(at: url)
+            let container = try open(at: url)
+            bringBackCopies(of: url, into: container.mainContext)
+            return container
         } catch {
             logger.error("Opening history store failed, moving it aside: \(error.localizedDescription, privacy: .public)")
         }
-        moveAside(storeAt: url)
+        let copy = moveAside(storeAt: url)
         do {
             let container = try open(at: url)
-            HistoryHealth.shared.didResetUnreadableStore = true
+            bringBackCopies(of: url, into: container.mainContext)
+            // Gone if it could be read after all, so nothing was lost.
+            HistoryHealth.shared.didResetUnreadableStore = FileManager.default.fileExists(atPath: copy.path)
             return container
         } catch {
             logger.error("Recreating history store failed, using in-memory store: \(error.localizedDescription, privacy: .public)")
@@ -492,23 +501,104 @@ public enum HistoryStore {
         }
     }
 
-    /// Renames the store and its SQLite sidecar files to `<name>.unreadable`,
-    /// replacing any earlier copy, so a later look at the data is possible
-    /// without it piling up.
-    static func moveAside(storeAt url: URL) {
+    // MARK: Copies moved aside
+
+    /// What a copy's file names end in. Shipped builds use the first, so it
+    /// can't change. The second is for a store that fails while there is still
+    /// a copy under the first, which may hold results a newer build can read.
+    private static let copySuffixes = [".unreadable", ".unreadable2"]
+    /// The store's own file comes last, so that being interrupted while
+    /// deleting a copy can't leave a sidecar file without its store.
+    private static let fileSuffixes = ["-shm", "-wal", ""]
+
+    /// Renames the store and its SQLite sidecar files, so a later look at the
+    /// data is possible, and returns the store's new location. Keeps an earlier
+    /// copy too, but no more than two in all.
+    @discardableResult
+    static func moveAside(storeAt url: URL) -> URL {
         let fileManager = FileManager.default
-        for suffix in ["", "-shm", "-wal"] {
+        let free = copySuffixes.first { !fileManager.fileExists(atPath: url.path + $0) }
+        let copySuffix = free ?? copySuffixes[copySuffixes.count - 1]
+        // Even if it's free: one stray sidecar file would corrupt the copy.
+        removeCopy(of: url, copySuffix)
+        for suffix in fileSuffixes {
             let file = URL(fileURLWithPath: url.path + suffix)
             guard fileManager.fileExists(atPath: file.path) else { continue }
-            let backup = URL(fileURLWithPath: file.path + ".unreadable")
-            try? fileManager.removeItem(at: backup)
             do {
-                try fileManager.moveItem(at: file, to: backup)
+                try fileManager.moveItem(at: file, to: URL(fileURLWithPath: file.path + copySuffix))
             } catch {
                 logger.error("Moving \(file.lastPathComponent, privacy: .public) aside failed: \(error.localizedDescription, privacy: .public)")
                 try? fileManager.removeItem(at: file)
             }
         }
+        return URL(fileURLWithPath: url.path + copySuffix)
+    }
+
+    private static func removeCopy(of url: URL, _ copySuffix: String) {
+        for suffix in fileSuffixes {
+            try? FileManager.default.removeItem(atPath: url.path + suffix + copySuffix)
+        }
+    }
+
+    /// Adds the results in each copy of the store at `url` to history, then
+    /// deletes that copy. One that can't be read or saved stays for a later
+    /// launch, or a later build.
+    @MainActor
+    static func bringBackCopies(of url: URL, into context: ModelContext) {
+        for copySuffix in copySuffixes {
+            guard FileManager.default.fileExists(atPath: url.path + copySuffix),
+                  let entries = entries(inCopyOf: url, copySuffix), add(entries, to: context) else { continue }
+            removeCopy(of: url, copySuffix)
+        }
+    }
+
+    /// The results in a copy of the store at `url`, or nil if this build can't
+    /// read it.
+    @MainActor
+    private static func entries(inCopyOf url: URL, _ copySuffix: String) -> [TestHistoryEntry]? {
+        let fileManager = FileManager.default
+        // Opened as a duplicate, because opening can change the files, and
+        // because SQLite only finds the newest rows if the "-wal" file is
+        // named after the store. It rebuilds the "-shm" file itself.
+        let directory = fileManager.temporaryDirectory.appending(path: "HistoryRecovery-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: directory) }
+        do {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            let duplicate = directory.appending(path: "history.store")
+            for suffix in ["", "-wal"] where fileManager.fileExists(atPath: url.path + suffix + copySuffix) {
+                try fileManager.copyItem(atPath: url.path + suffix + copySuffix, toPath: duplicate.path + suffix)
+            }
+            // Closes the duplicate before its files are deleted.
+            return try autoreleasepool {
+                let context = ModelContext(try open(at: duplicate))
+                return try context.fetch(FetchDescriptor<TestHistoryEntry>()).map { $0.copy() }
+            }
+        } catch {
+            logger.error("Reading the history moved aside failed, leaving it there: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Adds the `entries` that history doesn't have yet, keeping the newest
+    /// `retentionLimit` overall, and reports whether that was saved. It's one
+    /// save, so if it fails history is as it was.
+    @MainActor
+    private static func add(_ entries: [TestHistoryEntry], to context: ModelContext) -> Bool {
+        do {
+            let saved = try context.fetch(FetchDescriptor<TestHistoryEntry>())
+            // Only one run can finish at a given instant.
+            var dates = Set(saved.map(\.date))
+            let missing = entries.filter { dates.insert($0.date).inserted }
+            let kept = Set(dates.sorted(by: >).prefix(retentionLimit))
+            for entry in missing where kept.contains(entry.date) { context.insert(entry) }
+            for entry in saved where !kept.contains(entry.date) { context.delete(entry) }
+        } catch {
+            logger.error("Adding back history failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        if save(context) { return true }
+        context.rollback()
+        return false
     }
 
     /// Throwaway in-memory container for previews and the fallback path.
@@ -600,12 +690,19 @@ public enum HistoryStore {
 
     /// Deletes every entry and reports whether that was saved. If it wasn't,
     /// the entries stay.
+    ///
+    /// Also deletes copies moved aside, or their results could come back.
     @MainActor
     @discardableResult
     public static func deleteAll(in context: ModelContext) -> Bool {
-        saveOrRollBack(context) {
+        let isSaved = saveOrRollBack(context) {
             try context.delete(model: TestHistoryEntry.self)
         }
+        guard isSaved else { return false }
+        for store in context.container.configurations where !store.isStoredInMemoryOnly {
+            for copySuffix in copySuffixes { removeCopy(of: store.url, copySuffix) }
+        }
+        return true
     }
 
     /// Makes `change` and saves it, or puts the context back as it was.
