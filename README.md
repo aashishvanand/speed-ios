@@ -150,8 +150,9 @@ open CFSpeed.xcodeproj
 To run on a device, set your own team, bundle IDs and app group in
 `project.yml`, and the same app group in `LatestResult.appGroup`. The app group
 (`group.me.aashishvanand.speed`) has to be registered to the team and enabled
-for the app and the widget extension. Without it everything works except the
-widget, which stays empty.
+for the app and the widget extension, or a signed build, such as one for a device
+or TestFlight, can fail to sign. An unsigned simulator build runs without it, but
+its widget stays empty.
 
 ## Testing
 

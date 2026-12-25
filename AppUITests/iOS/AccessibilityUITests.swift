@@ -110,6 +110,18 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Clear All"].exists)
     }
 
+    func testAStartFromTheControlReplacesTheNoticeOpenedToRead() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "result", "-requestStartAfter", "14", "-acknowledgedSpeedTestPrivacy", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Options"].waitForExistence(timeout: 10))
+        app.buttons["Options"].tap()
+        app.buttons["Privacy and Speed Test"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 20))
+    }
+
     func testBothDirectionsIsAnOptionButNotForLightTests() {
         for (mode, isEnabled) in [("full", true), ("light", false)] {
             let app = launch("result", extraArguments: ["-testMode", mode])

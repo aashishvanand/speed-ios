@@ -55,6 +55,9 @@ struct SpeedTestView: View {
     /// sheet's `onDismiss`, so a metered-link confirmation never tries to
     /// present while the sheet is still going away.
     @State private var startAfterPrivacyNotice: PrivacyNoticeReason?
+    /// The control was used while the notice for an automatic start was up, so
+    /// Continue starts a test the way a tap does, even on a metered link.
+    @State private var controlUsedDuringNotice = false
     /// Shown only on request: a TV in a shared room and screen shares
     /// shouldn't put the address on display.
     @State private var revealsIP = false
@@ -183,7 +186,7 @@ struct SpeedTestView: View {
             .sheet(item: $privacyNotice, onDismiss: continueAfterPrivacyNotice) { reason in
                 PrivacyNoticeView(asksToContinue: reason != .review) {
                     acknowledgedPrivacy = true
-                    startAfterPrivacyNotice = reason
+                    startAfterPrivacyNotice = controlUsedDuringNotice ? .beforeManualStart : reason
                     privacyNotice = nil
                 } onClose: {
                     privacyNotice = nil
@@ -960,8 +963,22 @@ struct SpeedTestView: View {
             return
         }
         StartRequest.shared.isPending = false
-        // Already running, or already asking.
-        guard !runner.isRunning, privacyNotice == nil, !confirmingMeteredStart else { return }
+        switch privacyNotice {
+        case .review:
+            // Opened from Options just to read. Close it, then start.
+            startAfterPrivacyNotice = .beforeManualStart
+            privacyNotice = nil
+            return
+        case .beforeAutomaticStart:
+            controlUsedDuringNotice = true
+            return
+        case .beforeManualStart:
+            return
+        case nil:
+            break
+        }
+        // Already running, or already asking about this very start.
+        guard !runner.isRunning, !confirmingMeteredStart else { return }
         interruptedRun = nil
         requestStart()
         #endif
@@ -971,6 +988,7 @@ struct SpeedTestView: View {
     /// An automatic start rechecks its guards: the link may have changed
     /// while the notice was up.
     private func continueAfterPrivacyNotice() {
+        controlUsedDuringNotice = false
         guard let reason = startAfterPrivacyNotice else { return }
         startAfterPrivacyNotice = nil
         switch reason {

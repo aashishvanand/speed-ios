@@ -58,15 +58,26 @@ public struct LatestResult: Codable, Equatable, Sendable {
             try FileManager.default.removeItem(at: file)
             return true
         }
+        // Even if the result is the same, in case this failed last time.
+        defer { excludeFromBackup(file) }
         guard read(from: file) != result else { return false }
         try JSONEncoder().encode(result).write(to: file, options: .atomic)
-        // The app writes it again on launch, so a backup needn't hold it. Set
-        // each time, because an atomic write makes a new file.
+        return true
+    }
+
+    /// The app writes the file again on launch, so a backup needn't hold it.
+    /// Needed after each write, because an atomic one makes a new file. If it
+    /// fails, the widget still has its result, and the next save or launch
+    /// tries again.
+    private static func excludeFromBackup(_ file: URL) {
         var file = file
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try? file.setResourceValues(values)
-        return true
+        do {
+            try file.setResourceValues(values)
+        } catch {
+            HistoryStore.logger.error("Leaving the shared result out of backups failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 }
 

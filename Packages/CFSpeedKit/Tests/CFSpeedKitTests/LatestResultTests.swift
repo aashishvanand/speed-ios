@@ -34,6 +34,19 @@ struct LatestResultTests {
         #expect(LatestResult.read(from: file) == nil)
     }
 
+    @Test func excludesAnUnchangedFileFromBackupToo() throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "latest.json")
+        let result = LatestResult(entry(1))
+        // As if setting it had failed after the first write.
+        try JSONEncoder().encode(result).write(to: file)
+        #expect(try !LatestResult.write(result, to: file))
+        // A new URL, because one caches the values it has read.
+        let values = try URL(filePath: file.path).resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(values.isExcludedFromBackup == true)
+    }
+
     @Test func anUnreadableFileIsReplaced() throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
