@@ -113,6 +113,55 @@ struct BothDirectionsTests {
         #expect(try #require(result.bothDirections).loadedLatency == nil)
     }
 
+    @Test("A direction that stops working partway leaves the latency out", arguments: [StubReply.respond(status: 429), .drop])
+    func directionStopsPartway(reply: StubReply) async throws {
+        let url = StubServer().install()
+        defer { StubServer.uninstall(url) }
+        // Too long to stall: the phase runs to its end either way.
+        let runner = makeRunner(url, stallSeconds: 10)
+        runner.start(bothDirections: true)
+        #expect(await waitUntil { runner.bothDirectionsLatencySamples.count >= 2 })
+        StubServer.update(url) { $0.upload = reply }
+        #expect(await waitUntil { !runner.isRunning })
+        #expect(runner.phase == .finished)
+        let result = try #require(runner.result)
+        #expect(result.uploadMbps > 0)
+        #expect(try #require(result.bothDirections).loadedLatency == nil)
+    }
+
+    @Test("Only a failure nothing has recovered from counts against a direction")
+    func recovery() {
+        let counter = ByteCounter()
+        #expect(!counter.lastRequestFailed)
+        counter.recordRejection(status: 429)
+        #expect(counter.lastRequestFailed)
+        counter.recordAccepted()
+        #expect(!counter.lastRequestFailed)
+        counter.recordTransportError(URLError(.networkConnectionLost))
+        #expect(counter.lastRequestFailed)
+        counter.recordAccepted()
+        #expect(!counter.lastRequestFailed)
+    }
+
+    @Test("Refused uploads count as data used but not as speed")
+    func refusedBytesUseData() async {
+        let outcome = await measureThroughput(
+            concurrency: 1, duration: 1, sampleInterval: 0.1, endsWithWorkers: true,
+            lossWatch: LossWatch(), onTick: { _, _ in }
+        ) { counter in
+            counter.recordAccepted()
+            counter.add(1_000)
+            let tick = counter.add(500)
+            counter.subtract([tick: 500])
+        }
+        #expect(outcome.summary.bytes == 1_000)
+        #expect(outcome.summary.refusedBytes == 500)
+        var result = result(both: 15)
+        result.upload = outcome.summary
+        // One byte each from the download and both-directions phases.
+        #expect(result.bytesTransferred == 1_502)
+    }
+
     @Test("Cancelling brings back whether the earlier run had it")
     func cancelRestores() async {
         let url = StubServer().install()

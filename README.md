@@ -76,8 +76,8 @@ engine, [cloudflare/speedtest](https://github.com/cloudflare/speedtest).
   only, and its data counts towards the data used. The bufferbloat grade and the
   note on video calls use it when it's the worst of the three; the quality grades
   don't, so they stay comparable with speed.cloudflare.com and with runs without
-  it. A light test skips it, to stay within its limit. If the phase is refused or
-  the connection drops during it, the result keeps its speeds and shows this
+  it. A light test skips it, to stay within its limit. If either
+  direction is refused or dropped and hasn't recovered by the end, the result keeps its speeds and shows this
   latency as not measured.
 - **Jitter.** The mean absolute difference between consecutive idle-latency
   samples.

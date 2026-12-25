@@ -4,7 +4,8 @@ import Foundation
 /// at the same time: how a home link behaves when, say, a backup uploads
 /// during a video call.
 public struct BothDirectionsResult: Sendable, Equatable {
-    /// Every byte the phase moved, both ways, ramp-up included.
+    /// Every byte the phase moved, both ways, ramp-up and refused uploads
+    /// included.
     public var bytes: UInt64
     /// `nil` when no probe came back, or when either direction didn't carry
     /// traffic, so the link was never busy both ways.
@@ -31,10 +32,12 @@ extension SpeedTestConfig {
 }
 
 extension PhaseOutcome {
-    /// Whether this direction kept the link busy. Too little data to report a
+    /// Whether this direction kept the link busy to the end. One that was
+    /// failing when the phase ended didn't: probes since it stopped saw only
+    /// the other direction, or none. An error it recovered from is fine. Too little data to report a
     /// speed still counts: that is a slow uplink draining a full send buffer.
     var loadedTheLink: Bool {
-        measurementFailure == nil || measurementFailure == .tooLittleData
+        !endedInFailure && (measurementFailure == nil || measurementFailure == .tooLittleData)
     }
 }
 
@@ -70,7 +73,7 @@ func runBothDirectionsPhase(
     ) { _, _ in }
     let (download, upload) = await (downloadResult, uploadResult)
 
-    let bytes = download.summary.bytes &+ upload.summary.bytes
+    let bytes = download.summary.bytes &+ upload.summary.bytes &+ upload.summary.refusedBytes
     guard download.loadedTheLink, upload.loadedTheLink else {
         return BothDirectionsResult(bytes: bytes, loadedLatency: nil)
     }

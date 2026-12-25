@@ -272,7 +272,26 @@ struct HistoryStoreTests {
         #expect(entries.first?.downloadMbps == 250)
         #expect(entries.first?.testMode == .singleConnection)
         #expect(entries.first?.placeName == "Attic")
+        #expect(entries.first?.testedBothDirections == false)
         #expect(entries.first?.bothDirectionsLoadedLatencyMs == nil)
+    }
+
+    @Test func knowsAnUnmeasuredPhaseFromOneThatNeverRan() throws {
+        func saved(_ both: BothDirectionsResult?) throws -> (tested: Bool, latencyMs: Double?) {
+            let result = TestResult(
+                meta: NetworkMeta(), idleLatency: LatencySummary(samples: [10, 10])!,
+                download: .zero, downloadLoadedLatency: nil, upload: .zero, uploadLoadedLatency: nil,
+                bothDirections: both
+            )
+            let container = HistoryStore.previewContainer()
+            HistoryStore.record(TestHistoryEntry(result: result, connectionType: .wifi).copy(), in: container.mainContext)
+            let row = try #require(try container.mainContext.fetch(FetchDescriptor<TestHistoryEntry>()).first)
+            return (row.testedBothDirections, row.bothDirectionsLoadedLatencyMs)
+        }
+        let unmeasured = try saved(BothDirectionsResult(bytes: 1, loadedLatency: nil))
+        #expect(unmeasured.tested)
+        #expect(unmeasured.latencyMs == nil)
+        #expect(try !saved(nil).tested)
     }
 
     @Test func keepsLatencyInBothDirections() throws {

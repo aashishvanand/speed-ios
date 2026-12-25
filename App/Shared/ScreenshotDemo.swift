@@ -87,6 +87,7 @@ enum ScreenshotDemo {
                 bytesTransferred: Int64((down + up) * 1_000_000),
                 testMode: offset == rows[0].0 ? mode : .full,
                 placeName: type == .wiredEthernet ? "Desk" : nil,
+                testedBothDirections: offset == rows[0].0 && hasBothDirections,
                 bothDirectionsLoadedLatencyMs: offset == rows[0].0 && hasBothDirections ? 84.2 : nil
             ))
         }

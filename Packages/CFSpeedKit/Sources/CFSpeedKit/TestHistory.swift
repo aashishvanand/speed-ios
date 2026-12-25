@@ -356,8 +356,8 @@ public enum HistorySchemaV5: VersionedSchema {
     }
 }
 
-/// V6: `bothDirectionsLoadedLatencyMs` holds the optional phase that downloads
-/// and uploads at once. `nil` in migrated rows and in runs without it.
+/// V6: `testedBothDirections` and `bothDirectionsLoadedLatencyMs` record the
+/// optional phase that downloads and uploads at once.
 public enum HistorySchemaV6: VersionedSchema {
     public static var versionIdentifier: Schema.Version { Schema.Version(6, 0, 0) }
     public static var models: [any PersistentModel.Type] { [TestHistoryEntry.self] }
@@ -388,6 +388,9 @@ public enum HistorySchemaV6: VersionedSchema {
         /// What the user called this result, such as "Living room". Never filled
         /// in from the Wi-Fi name, which needs location permission.
         public var placeName: String?
+        /// Whether the run had the phase that tests both directions at once, to
+        /// tell one that couldn't measure it from one that didn't try.
+        public var testedBothDirections: Bool = false
         /// Median loaded latency with downloads and uploads running at once, in
         /// milliseconds. Not part of `quality`: see `TestResult.quality`.
         public var bothDirectionsLoadedLatencyMs: Double?
@@ -432,6 +435,7 @@ public enum HistorySchemaV6: VersionedSchema {
             bytesTransferred: Int64? = nil,
             testMode: TestMode = .full,
             placeName: String? = nil,
+            testedBothDirections: Bool = false,
             bothDirectionsLoadedLatencyMs: Double? = nil
         ) {
             self.date = date
@@ -448,6 +452,7 @@ public enum HistorySchemaV6: VersionedSchema {
             self.bytesTransferred = bytesTransferred
             self.testModeRaw = testMode.rawValue
             self.placeName = placeName
+            self.testedBothDirections = testedBothDirections
             self.bothDirectionsLoadedLatencyMs = bothDirectionsLoadedLatencyMs
         }
     }
@@ -471,6 +476,7 @@ extension HistorySchemaV6.TestHistoryEntry {
             city: result.meta.city,
             bytesTransferred: Int64(clamping: result.bytesTransferred),
             testMode: result.mode,
+            testedBothDirections: result.bothDirections != nil,
             bothDirectionsLoadedLatencyMs: result.bothDirections?.loadedLatency?.medianMs
         )
     }
@@ -493,6 +499,7 @@ extension HistorySchemaV6.TestHistoryEntry {
             bytesTransferred: bytesTransferred,
             testMode: testMode,
             placeName: placeName,
+            testedBothDirections: testedBothDirections,
             bothDirectionsLoadedLatencyMs: bothDirectionsLoadedLatencyMs
         )
     }

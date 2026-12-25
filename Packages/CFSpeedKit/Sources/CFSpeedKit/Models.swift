@@ -101,6 +101,9 @@ public struct LatencySummary: Sendable, Equatable {
 public struct ThroughputSummary: Sendable, Equatable {
     /// Every byte moved during the phase, ramp-up included.
     public var bytes: UInt64
+    /// Upload bytes the server refused. Not throughput, so not in `bytes`,
+    /// but they did use data.
+    public var refusedBytes: UInt64 = 0
     public var durationSeconds: Double
     /// Steady-state bits over steady-state time.
     public var meanMbps: Double
@@ -433,8 +436,11 @@ public struct TestResult: Sendable, Equatable {
     /// far above the link's rate, so a percentile reports one or the other.
     public var uploadMbps: Double { upload.meanMbps }
 
-    /// Every byte the transfer phases moved, ramp-up included.
-    public var bytesTransferred: UInt64 { download.bytes &+ upload.bytes &+ (bothDirections?.bytes ?? 0) }
+    /// Every byte the transfer phases moved, ramp-up and refused uploads
+    /// included.
+    public var bytesTransferred: UInt64 {
+        download.bytes &+ upload.bytes &+ upload.refusedBytes &+ (bothDirections?.bytes ?? 0)
+    }
 
     /// Largest loaded median (download, upload, or both at once) minus idle
     /// median, clamped at 0, or `nil` when no loaded-latency probe returned.
