@@ -47,6 +47,12 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: App/CFSpeed/CFSpeed.entitlements
+      properties:
+        # Shares the newest result with the widget (LatestResult.appGroup).
+        com.apple.security.application-groups:
+          - group.me.aashishvanand.speed
     settings:
       base:
         PRODUCT_NAME: Edge Speed
@@ -59,6 +65,7 @@ targets:
         DEVELOPMENT_TEAM: 3MQ39BXGKV
     dependencies:
       - package: CFSpeedKit
+      - target: CFSpeedWidgets
 
   CFSpeed-tvOS:
     type: application
@@ -107,6 +114,8 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+        com.apple.security.application-groups:
+          - group.me.aashishvanand.speed
     settings:
       base:
         PRODUCT_NAME: Edge Speed
@@ -118,6 +127,79 @@ targets:
         DEVELOPMENT_TEAM: 3MQ39BXGKV
         MACOSX_DEPLOYMENT_TARGET: "26.0"
         ENABLE_HARDENED_RUNTIME: true
+    dependencies:
+      - package: CFSpeedKit
+      - target: CFSpeedWidgets-macOS
+
+  CFSpeedWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: App/Widgets
+      - path: App/Shared/StartSpeedTestIntent.swift
+      - path: App/Shared/Localizable.xcstrings
+        buildPhase: resources
+    info:
+      path: App/CFSpeedWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Edge Speed
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: App/CFSpeedWidgets/CFSpeedWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.me.aashishvanand.speed
+    settings:
+      base:
+        PRODUCT_NAME: Edge Speed Widgets
+        PRODUCT_MODULE_NAME: CFSpeedWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: me.aashishvanand.speed.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: 6.0
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 3MQ39BXGKV
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: CFSpeedKit
+
+  CFSpeedWidgets-macOS:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: App/Widgets
+      - path: App/Shared/StartSpeedTestIntent.swift
+      - path: App/Shared/Localizable.xcstrings
+        buildPhase: resources
+    info:
+      path: App/CFSpeedWidgets-macOS/Info.plist
+      properties:
+        CFBundleDisplayName: Edge Speed
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: App/CFSpeedWidgets-macOS/CFSpeedWidgets-macOS.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - group.me.aashishvanand.speed
+    settings:
+      base:
+        PRODUCT_NAME: Edge Speed Widgets
+        PRODUCT_MODULE_NAME: CFSpeedWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: me.aashishvanand.speed.widgets
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
+        ENABLE_HARDENED_RUNTIME: true
+        SWIFT_VERSION: 6.0
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 3MQ39BXGKV
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
     dependencies:
       - package: CFSpeedKit
 

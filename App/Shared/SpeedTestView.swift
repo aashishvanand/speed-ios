@@ -55,6 +55,9 @@ struct SpeedTestView: View {
     /// sheet's `onDismiss`, so a metered-link confirmation never tries to
     /// present while the sheet is still going away.
     @State private var startAfterPrivacyNotice: PrivacyNoticeReason?
+    /// The control was used while the notice for an automatic start was up, so
+    /// Continue starts a test the way a tap does, even on a metered link.
+    @State private var controlUsedDuringNotice = false
     /// Shown only on request: a TV in a shared room and screen shares
     /// shouldn't put the address on display.
     @State private var revealsIP = false
@@ -150,7 +153,7 @@ struct SpeedTestView: View {
                 HistoryView()
             }
             #else
-            .sheet(isPresented: $showHistory) {
+            .sheet(isPresented: $showHistory, onDismiss: startIfRequested) {
                 HistoryView()
                     #if os(macOS)
                     // A List has no ideal size, so without this the sheet
@@ -183,7 +186,7 @@ struct SpeedTestView: View {
             .sheet(item: $privacyNotice, onDismiss: continueAfterPrivacyNotice) { reason in
                 PrivacyNoticeView(asksToContinue: reason != .review) {
                     acknowledgedPrivacy = true
-                    startAfterPrivacyNotice = reason
+                    startAfterPrivacyNotice = controlUsedDuringNotice ? .beforeManualStart : reason
                     privacyNotice = nil
                 } onClose: {
                     privacyNotice = nil
@@ -194,11 +197,11 @@ struct SpeedTestView: View {
                 #endif
             }
             #if !os(tvOS)
-            .sheet(item: $shareCardData) { data in
+            .sheet(item: $shareCardData, onDismiss: startIfRequested) { data in
                 ShareResultSheet(data: data)
             }
             #endif
-            .sheet(isPresented: $showPlanSettings) {
+            .sheet(isPresented: $showPlanSettings, onDismiss: startIfRequested) {
                 PlanSpeedSettingsView(
                     downloadMbps: $planDownloadMbps,
                     uploadMbps: $planUploadMbps
@@ -230,6 +233,12 @@ struct SpeedTestView: View {
                 }
             }
         }
+        #if !os(tvOS)
+        // After the automatic start above, which this must not repeat, and
+        // again once the path is known: the metered warning depends on it.
+        .onChange(of: connectivity.hasResolvedPath) { startIfRequested() }
+        .onChange(of: StartRequest.shared.isPending, initial: true) { startIfRequested() }
+        #endif
         .onChange(of: runner.phase) { oldPhase, newPhase in
             announce(newPhase, from: oldPhase)
             // Cancelling brings back a result that was already saved.
@@ -938,10 +947,48 @@ struct SpeedTestView: View {
         }
     }
 
+    /// Starts the test the Control Center control asked for, as if the button
+    /// had been tapped, so the privacy notice and the metered-network warning
+    /// still come first. Called whenever something that may have held it up
+    /// changes.
+    private func startIfRequested() {
+        #if !os(tvOS)
+        guard StartRequest.shared.isPending, connectivity.hasResolvedPath else { return }
+        // The test and its warning belong to this screen. Closing a sheet
+        // calls this again.
+        if showHistory || showPlanSettings || shareCardData != nil {
+            showHistory = false
+            showPlanSettings = false
+            shareCardData = nil
+            return
+        }
+        StartRequest.shared.isPending = false
+        switch privacyNotice {
+        case .review:
+            // Opened from Options just to read. Close it, then start.
+            startAfterPrivacyNotice = .beforeManualStart
+            privacyNotice = nil
+            return
+        case .beforeAutomaticStart:
+            controlUsedDuringNotice = true
+            return
+        case .beforeManualStart:
+            return
+        case nil:
+            break
+        }
+        // Already running, or already asking about this very start.
+        guard !runner.isRunning, !confirmingMeteredStart else { return }
+        interruptedRun = nil
+        requestStart()
+        #endif
+    }
+
     /// Picks up the start the privacy notice interrupted, now it has closed.
     /// An automatic start rechecks its guards: the link may have changed
     /// while the notice was up.
     private func continueAfterPrivacyNotice() {
+        controlUsedDuringNotice = false
         guard let reason = startAfterPrivacyNotice else { return }
         startAfterPrivacyNotice = nil
         switch reason {

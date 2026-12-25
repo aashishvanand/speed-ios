@@ -36,6 +36,9 @@ scoring.
 - **Local history.** The last 200 results, stored on the device only, with a
   chart of speed and loaded latency over time, filters by connection, network
   and test type, and an optional name for each result.
+- **Widget and control.** On iPhone, iPad and Mac, a widget shows the last result,
+  and a Control Center or Lock Screen button opens the app and starts a test,
+  with the same metered-network warning as a tap.
 - **Accessible.** VoiceOver labels and announcements, Dynamic Type up to the
   largest accessibility sizes, and Reduce Motion.
 
@@ -104,6 +107,8 @@ App/
   CFSpeed/           iOS and iPadOS app
   CFSpeed-tvOS/      tvOS app
   CFSpeed-macOS/     macOS app (sandboxed, outgoing network only)
+  Widgets/           Last-result widget and the control, for iOS and macOS
+  CFSpeedWidgets*/   Info.plist and entitlements of the two widget extensions
 Packages/CFSpeedKit/ The engine, as a Swift package with no dependencies
 project.yml          XcodeGen spec; the .xcodeproj is generated from it (committed for Xcode Cloud; rerun xcodegen after editing)
 ```
@@ -119,7 +124,11 @@ Key types in `CFSpeedKit`:
   delegate callbacks into a lock-protected counter. An actor would need a task
   per callback, thousands per second, all competing with the sampling clock.
 - **`HistoryStore`** keeps results in SwiftData, local only, with CloudKit
-  explicitly disabled, pruned to the newest 200.
+  explicitly disabled, pruned to the newest 200. The store stays in the app's own
+  container: SwiftData would otherwise move to the app group's, leaving existing
+  history behind.
+- **`LatestResult`** is the copy of the newest result the widget reads, a small
+  file in the app group. The app rewrites it after every change to History.
 
 The package builds in the Swift 6 language mode with complete data-race
 checking, as do all three apps.
@@ -138,7 +147,12 @@ xcodegen generate
 open CFSpeed.xcodeproj
 ```
 
-To run on a device, set your own team and bundle IDs in `project.yml`.
+To run on a device, set your own team, bundle IDs and app group in
+`project.yml`, and the same app group in `LatestResult.appGroup`. The app group
+(`group.me.aashishvanand.speed`) has to be registered to the team and enabled
+for the app and the widget extension, or a signed build, such as one for a device
+or TestFlight, can fail to sign. An unsigned simulator build runs without it, but
+its widget stays empty.
 
 ## Testing
 

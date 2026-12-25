@@ -12,15 +12,22 @@
 		1452A6DA94F58DEC5C275320 /* AccessibilityLabelValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAB20B4E47182E4783A58B3E /* AccessibilityLabelValue.swift */; };
 		1E0616A8C8A70D8EEEB86E85 /* CFSpeedApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A87AC335335B3914131F477 /* CFSpeedApp.swift */; };
 		1FA22B751853E3757ECD1826 /* ScreenshotDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 821B4EEAE2E7A3D68B7E33D7 /* ScreenshotDemo.swift */; };
+		201421A18B1C06F8BAE88C43 /* WidgetUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383BFDB59E4B74A54467E76F /* WidgetUpdates.swift */; };
+		20FC41CB483333A3CABC55E6 /* StartSpeedTestIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1190AD0FDE521AD2FFA074 /* StartSpeedTestIntent.swift */; };
 		20FFD63FFB2976F34CEA02FC /* CFSpeedMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E026518FDF4FE13AAAE70683 /* CFSpeedMacApp.swift */; };
 		25075CD3AD750E6C26ABE914 /* QualityGradeColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406DB2AE2F095D7584CCCD9D /* QualityGradeColor.swift */; };
 		29125D3F6FCB9B1178F05F05 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1FFD35E5744D7122C59A7F /* HistoryView.swift */; };
 		2F906D6242579D1EF5DEFF95 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1FFD35E5744D7122C59A7F /* HistoryView.swift */; };
+		3456D1492E85A307280A11A9 /* StartSpeedTestIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1190AD0FDE521AD2FFA074 /* StartSpeedTestIntent.swift */; };
+		38AA848EDEADF0AA58FF8483 /* CFSpeedWidgets-macOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 62D3D9C9FD63CE1096812BE2 /* CFSpeedWidgets-macOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3D471BDAA32BDD1D99FD6202 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BABDF3F25A4304578C12C203 /* Assets.xcassets */; };
 		453401CBDD98D9C8FC5F2712 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 119BCEE0214E631CFD7BEF8F /* PrivacyInfo.xcprivacy */; };
 		4584161FDCBFD75B1C6D8E7E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 119BCEE0214E631CFD7BEF8F /* PrivacyInfo.xcprivacy */; };
+		463511D0ED179ADD4698EB14 /* WidgetUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383BFDB59E4B74A54467E76F /* WidgetUpdates.swift */; };
 		4AF522CE354B11271A6A9A11 /* ShareResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0977D7BAD3DD077DAB8F493 /* ShareResultCard.swift */; };
 		4E75BA9CE894DF893998D3A6 /* HistoryChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = E44ED6C324D109CC4CEC3B5B /* HistoryChart.swift */; };
+		4F0C271762C36FF1DB8AC7E6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E89D71A8D9EF678DFC6ABDD7 /* Localizable.xcstrings */; };
+		51FDAD17949FDD316920BB1A /* StartSpeedTestIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1190AD0FDE521AD2FFA074 /* StartSpeedTestIntent.swift */; };
 		52261CA1C2495ABE300EE30D /* SpeedTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9ECE49A4E282D490465D5F9 /* SpeedTestView.swift */; };
 		60516832D35C2F433EA542E2 /* ScreenshotDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 821B4EEAE2E7A3D68B7E33D7 /* ScreenshotDemo.swift */; };
 		6689D3A2F86888A184CD93E3 /* TVRemoteUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B2EF32E2D249AC5C6DD425 /* TVRemoteUITests.swift */; };
@@ -31,6 +38,7 @@
 		7923356108BECD0E60B7E19D /* ShareResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0977D7BAD3DD077DAB8F493 /* ShareResultCard.swift */; };
 		7935C45903B2E09F409E34C0 /* QualityGradeColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406DB2AE2F095D7584CCCD9D /* QualityGradeColor.swift */; };
 		80F0A850A39F8E179566AE0E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 943537C74065BB776F0A445E /* Assets.xcassets */; };
+		877FB43611A69CB6D10A9987 /* StartSpeedTestIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1190AD0FDE521AD2FFA074 /* StartSpeedTestIntent.swift */; };
 		8C1F37F28FDEF5F3FD0BD50B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E89D71A8D9EF678DFC6ABDD7 /* Localizable.xcstrings */; };
 		8EA3734E4E8CB97CE28D1A55 /* AccessibilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B0C2B7CF307C78F4CEEAC8 /* AccessibilityUITests.swift */; };
 		8F2A74EF8A112F85F1707571 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E89D71A8D9EF678DFC6ABDD7 /* Localizable.xcstrings */; };
@@ -39,7 +47,10 @@
 		9F3244806AB6201CB48EECE8 /* MacAccessibilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27B8455CD989B3260275BEE0 /* MacAccessibilityUITests.swift */; };
 		A1D094F54BDE57FE1C2A7E9C /* HistoryChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = E44ED6C324D109CC4CEC3B5B /* HistoryChart.swift */; };
 		A1E6CA79753E478458E8A34C /* ShareResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0977D7BAD3DD077DAB8F493 /* ShareResultCard.swift */; };
+		A211E2A4D3FED5B22CB9745D /* StartSpeedTestIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1190AD0FDE521AD2FFA074 /* StartSpeedTestIntent.swift */; };
 		A73343BD48391F4326F54B8D /* CFSpeedKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3F9CBD908118ACF1AF9CA51A /* CFSpeedKit */; };
+		AC11C69E779834B7D5BAC48C /* SpeedWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2092453E882C3679904B97E1 /* SpeedWidgets.swift */; };
+		B109262B022BBBF57AD63F46 /* CFSpeedKit in Frameworks */ = {isa = PBXBuildFile; productRef = BFED2EC72FC15C9396103F85 /* CFSpeedKit */; };
 		B6AFEC092A84371CC77A6890 /* CFSpeedKit in Frameworks */ = {isa = PBXBuildFile; productRef = 8DBE1112C131A97A8DEB1DC3 /* CFSpeedKit */; };
 		B7A48ED8A4E32C2FE8958FF8 /* SpeedTestIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8075932E2768E61D54C98404 /* SpeedTestIntents.swift */; };
 		B8A4273AA977DE11983082B3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1FFD35E5744D7122C59A7F /* HistoryView.swift */; };
@@ -47,17 +58,36 @@
 		C7DDDC379A36C7927A10C3D8 /* AccessibilityLabelValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAB20B4E47182E4783A58B3E /* AccessibilityLabelValue.swift */; };
 		C7F24DF74C4E61223A2452B2 /* SpeedTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9ECE49A4E282D490465D5F9 /* SpeedTestView.swift */; };
 		D252469FBECFDFF37392CA72 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E89D71A8D9EF678DFC6ABDD7 /* Localizable.xcstrings */; };
+		D69E38CBCE27074B92035932 /* SpeedWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2092453E882C3679904B97E1 /* SpeedWidgets.swift */; };
+		E6255079E4E5B9B45C934790 /* WidgetUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383BFDB59E4B74A54467E76F /* WidgetUpdates.swift */; };
+		E63E392A335ECE048DBB5880 /* CFSpeedWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5F19AB060C4E8E95A0A15446 /* CFSpeedWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		EB893EDBE8CC0F61489E968F /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E89D71A8D9EF678DFC6ABDD7 /* Localizable.xcstrings */; };
+		EC4F7009F8A1EE79849466F9 /* CFSpeedKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9568BF226EA49E2A5C5A89BC /* CFSpeedKit */; };
 		F0E998B29578D7DDAABAA15E /* QualityGradeColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406DB2AE2F095D7584CCCD9D /* QualityGradeColor.swift */; };
 		F6C923267C418375F2ECBABA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 119BCEE0214E631CFD7BEF8F /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		404D388B2AE122D28BFF024C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2D6B9E312C7B3DA262F35D32 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E482E63B5920B52B836967D5;
+			remoteInfo = CFSpeedWidgets;
+		};
 		852690B0C635BE97FCF7A742 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 2D6B9E312C7B3DA262F35D32 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 66C9ACC2FAC9657F3F70C32E;
 			remoteInfo = CFSpeed;
+		};
+		97A1FE5B1438ADF24EDAF864 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2D6B9E312C7B3DA262F35D32 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CED604B939FC9D7EC7A31035;
+			remoteInfo = "CFSpeedWidgets-macOS";
 		};
 		C28C4DD032F1B10C1B1E09DC /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -75,6 +105,31 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		208CBB0B99B805430BCAEC73 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				E63E392A335ECE048DBB5880 /* CFSpeedWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D58DC1960FD54937F402915 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				38AA848EDEADF0AA58FF8483 /* CFSpeedWidgets-macOS.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		07B0916C1D8D1DF996C79618 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		119BCEE0214E631CFD7BEF8F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -82,15 +137,21 @@
 		18B8EECA55D20E0C43A3ED58 /* CFSpeedUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CFSpeedUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1C405416EA9DD371F472B37A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1C656CA4196B470CD413AADD /* CFSpeed-tvOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "CFSpeed-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		2092453E882C3679904B97E1 /* SpeedWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedWidgets.swift; sourceTree = "<group>"; };
+		275DBF26874DDC052CBEE02C /* CFSpeed.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CFSpeed.entitlements; sourceTree = "<group>"; };
 		27B8455CD989B3260275BEE0 /* MacAccessibilityUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAccessibilityUITests.swift; sourceTree = "<group>"; };
 		28D35E584CC6643465F4DDA1 /* CFSpeedKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CFSpeedKit; path = Packages/CFSpeedKit; sourceTree = SOURCE_ROOT; };
 		32B0C2B7CF307C78F4CEEAC8 /* AccessibilityUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityUITests.swift; sourceTree = "<group>"; };
+		383BFDB59E4B74A54467E76F /* WidgetUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetUpdates.swift; sourceTree = "<group>"; };
 		406DB2AE2F095D7584CCCD9D /* QualityGradeColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QualityGradeColor.swift; sourceTree = "<group>"; };
 		50E4D374039158F450537E85 /* CFSpeed-macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "CFSpeed-macOS.entitlements"; sourceTree = "<group>"; };
 		55B2EF32E2D249AC5C6DD425 /* TVRemoteUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVRemoteUITests.swift; sourceTree = "<group>"; };
+		5F19AB060C4E8E95A0A15446 /* CFSpeedWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CFSpeedWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		62D3D9C9FD63CE1096812BE2 /* CFSpeedWidgets-macOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "CFSpeedWidgets-macOS.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7400C5141C96C7A553205A18 /* CFSpeedTVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CFSpeedTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A87AC335335B3914131F477 /* CFSpeedApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFSpeedApp.swift; sourceTree = "<group>"; };
 		7B1FFD35E5744D7122C59A7F /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		7F1190AD0FDE521AD2FFA074 /* StartSpeedTestIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartSpeedTestIntent.swift; sourceTree = "<group>"; };
 		8075932E2768E61D54C98404 /* SpeedTestIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedTestIntents.swift; sourceTree = "<group>"; };
 		821B4EEAE2E7A3D68B7E33D7 /* ScreenshotDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotDemo.swift; sourceTree = "<group>"; };
 		8F0762BC35DC4F68E1BE1108 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -109,6 +170,14 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		01C3BCD9966F51B6A849BA0F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EC4F7009F8A1EE79849466F9 /* CFSpeedKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		426F457733B2DA624E952568 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -122,6 +191,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				B6AFEC092A84371CC77A6890 /* CFSpeedKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D5723E849817F0600D9D14CE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B109262B022BBBF57AD63F46 /* CFSpeedKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -140,6 +217,7 @@
 			isa = PBXGroup;
 			children = (
 				943537C74065BB776F0A445E /* Assets.xcassets */,
+				275DBF26874DDC052CBEE02C /* CFSpeed.entitlements */,
 				7A87AC335335B3914131F477 /* CFSpeedApp.swift */,
 				1C405416EA9DD371F472B37A /* Info.plist */,
 			);
@@ -154,6 +232,14 @@
 			path = tvOS;
 			sourceTree = "<group>";
 		};
+		57734FFE762A82875E646402 /* Widgets */ = {
+			isa = PBXGroup;
+			children = (
+				2092453E882C3679904B97E1 /* SpeedWidgets.swift */,
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
 		68F431BB225F1BC892D852C7 /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -161,6 +247,7 @@
 				E83D39E4D5BDA50E756DADDA /* CFSpeed-macOS */,
 				C77692F64B1DCDD3F3B12DE1 /* CFSpeed-tvOS */,
 				70A2D5C3A8AC114BAEE43D0A /* Shared */,
+				57734FFE762A82875E646402 /* Widgets */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -178,6 +265,8 @@
 				E0977D7BAD3DD077DAB8F493 /* ShareResultCard.swift */,
 				8075932E2768E61D54C98404 /* SpeedTestIntents.swift */,
 				C9ECE49A4E282D490465D5F9 /* SpeedTestView.swift */,
+				7F1190AD0FDE521AD2FFA074 /* StartSpeedTestIntent.swift */,
+				383BFDB59E4B74A54467E76F /* WidgetUpdates.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -256,6 +345,8 @@
 				A11B70392B6A053CBF89D0FF /* CFSpeedMacUITests.xctest */,
 				7400C5141C96C7A553205A18 /* CFSpeedTVUITests.xctest */,
 				18B8EECA55D20E0C43A3ED58 /* CFSpeedUITests.xctest */,
+				62D3D9C9FD63CE1096812BE2 /* CFSpeedWidgets-macOS.appex */,
+				5F19AB060C4E8E95A0A15446 /* CFSpeedWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -326,10 +417,12 @@
 				C2ED6CC2CE8917B0F7DD39CB /* Sources */,
 				72E41A795B0EDEAFEEE42D5F /* Resources */,
 				FF204E01680C7959732B1DCF /* Frameworks */,
+				208CBB0B99B805430BCAEC73 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				400A18867A72325AD12654CF /* PBXTargetDependency */,
 			);
 			name = CFSpeed;
 			packageProductDependencies = (
@@ -346,10 +439,12 @@
 				B09F4BEF37C7850600062C7B /* Sources */,
 				AA6CA437AB9508822A7E7ECA /* Resources */,
 				7A0DE97105427E5FB6CD26A7 /* Frameworks */,
+				4D58DC1960FD54937F402915 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				6C9729DC4878EC953EC6041F /* PBXTargetDependency */,
 			);
 			name = "CFSpeed-macOS";
 			packageProductDependencies = (
@@ -358,6 +453,46 @@
 			productName = "CFSpeed-macOS";
 			productReference = 98845D449B405E1ACC6B5CC3 /* CFSpeed-macOS.app */;
 			productType = "com.apple.product-type.application";
+		};
+		CED604B939FC9D7EC7A31035 /* CFSpeedWidgets-macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E29461DBCD64AF43D4875AE3 /* Build configuration list for PBXNativeTarget "CFSpeedWidgets-macOS" */;
+			buildPhases = (
+				B1A0D4D02E7AA71F5CAFE41E /* Sources */,
+				9B8ED2C135D2FC0CEF6F1E49 /* Resources */,
+				D5723E849817F0600D9D14CE /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "CFSpeedWidgets-macOS";
+			packageProductDependencies = (
+				BFED2EC72FC15C9396103F85 /* CFSpeedKit */,
+			);
+			productName = "CFSpeedWidgets-macOS";
+			productReference = 62D3D9C9FD63CE1096812BE2 /* CFSpeedWidgets-macOS.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		E482E63B5920B52B836967D5 /* CFSpeedWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 393C1A4E45E0293DED22090D /* Build configuration list for PBXNativeTarget "CFSpeedWidgets" */;
+			buildPhases = (
+				B3ECF81183C71D2C098376CE /* Sources */,
+				EFEF7FAB4C72DC73FF86B2D4 /* Resources */,
+				01C3BCD9966F51B6A849BA0F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CFSpeedWidgets;
+			packageProductDependencies = (
+				9568BF226EA49E2A5C5A89BC /* CFSpeedKit */,
+			);
+			productName = CFSpeedWidgets;
+			productReference = 5F19AB060C4E8E95A0A15446 /* CFSpeedWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		F44C8C40FB803101BCB267FB /* CFSpeedMacUITests */ = {
 			isa = PBXNativeTarget;
@@ -408,6 +543,14 @@
 						DevelopmentTeam = 3MQ39BXGKV;
 						ProvisioningStyle = Automatic;
 					};
+					CED604B939FC9D7EC7A31035 = {
+						DevelopmentTeam = 3MQ39BXGKV;
+						ProvisioningStyle = Automatic;
+					};
+					E482E63B5920B52B836967D5 = {
+						DevelopmentTeam = 3MQ39BXGKV;
+						ProvisioningStyle = Automatic;
+					};
 					F44C8C40FB803101BCB267FB = {
 						DevelopmentTeam = 3MQ39BXGKV;
 						ProvisioningStyle = Automatic;
@@ -435,6 +578,8 @@
 				66C9ACC2FAC9657F3F70C32E /* CFSpeed */,
 				35B48491C241D42416094C35 /* CFSpeed-tvOS */,
 				9D308B4FAB5B3861BDF3AF84 /* CFSpeed-macOS */,
+				E482E63B5920B52B836967D5 /* CFSpeedWidgets */,
+				CED604B939FC9D7EC7A31035 /* CFSpeedWidgets-macOS */,
 				02CAABF00B63EF47E212EA5F /* CFSpeedUITests */,
 				4C1E2B062809BCFF66EE9D9A /* CFSpeedTVUITests */,
 				F44C8C40FB803101BCB267FB /* CFSpeedMacUITests */,
@@ -463,6 +608,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9B8ED2C135D2FC0CEF6F1E49 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4F0C271762C36FF1DB8AC7E6 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA6CA437AB9508822A7E7ECA /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -470,6 +623,14 @@
 				943784BBAF394FE8644921B7 /* Assets.xcassets in Resources */,
 				D252469FBECFDFF37392CA72 /* Localizable.xcstrings in Resources */,
 				F6C923267C418375F2ECBABA /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EFEF7FAB4C72DC73FF86B2D4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EB893EDBE8CC0F61489E968F /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -497,6 +658,8 @@
 				7923356108BECD0E60B7E19D /* ShareResultCard.swift in Sources */,
 				6CE6F7EA683D57B1208EEBF1 /* SpeedTestIntents.swift in Sources */,
 				0AA8ADB0DE1488A4BC95A3D3 /* SpeedTestView.swift in Sources */,
+				51FDAD17949FDD316920BB1A /* StartSpeedTestIntent.swift in Sources */,
+				E6255079E4E5B9B45C934790 /* WidgetUpdates.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -513,6 +676,26 @@
 				4AF522CE354B11271A6A9A11 /* ShareResultCard.swift in Sources */,
 				C21CFFA79D4D9EF9E43E995C /* SpeedTestIntents.swift in Sources */,
 				52261CA1C2495ABE300EE30D /* SpeedTestView.swift in Sources */,
+				20FC41CB483333A3CABC55E6 /* StartSpeedTestIntent.swift in Sources */,
+				463511D0ED179ADD4698EB14 /* WidgetUpdates.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1A0D4D02E7AA71F5CAFE41E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC11C69E779834B7D5BAC48C /* SpeedWidgets.swift in Sources */,
+				A211E2A4D3FED5B22CB9745D /* StartSpeedTestIntent.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B3ECF81183C71D2C098376CE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D69E38CBCE27074B92035932 /* SpeedWidgets.swift in Sources */,
+				3456D1492E85A307280A11A9 /* StartSpeedTestIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -537,6 +720,8 @@
 				A1E6CA79753E478458E8A34C /* ShareResultCard.swift in Sources */,
 				B7A48ED8A4E32C2FE8958FF8 /* SpeedTestIntents.swift in Sources */,
 				C7F24DF74C4E61223A2452B2 /* SpeedTestView.swift in Sources */,
+				877FB43611A69CB6D10A9987 /* StartSpeedTestIntent.swift in Sources */,
+				201421A18B1C06F8BAE88C43 /* WidgetUpdates.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -551,10 +736,20 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		400A18867A72325AD12654CF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E482E63B5920B52B836967D5 /* CFSpeedWidgets */;
+			targetProxy = 404D388B2AE122D28BFF024C /* PBXContainerItemProxy */;
+		};
 		697FAFEE75B7032F075D8B20 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 66C9ACC2FAC9657F3F70C32E /* CFSpeed */;
 			targetProxy = 852690B0C635BE97FCF7A742 /* PBXContainerItemProxy */;
+		};
+		6C9729DC4878EC953EC6041F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CED604B939FC9D7EC7A31035 /* CFSpeedWidgets-macOS */;
+			targetProxy = 97A1FE5B1438ADF24EDAF864 /* PBXContainerItemProxy */;
 		};
 		75AD44D41B93CA57636D9304 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -569,6 +764,31 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		2385865220BE07C98ADC739D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "App/CFSpeedWidgets-macOS/CFSpeedWidgets-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 3MQ39BXGKV;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = "App/CFSpeedWidgets-macOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = me.aashishvanand.speed.widgets;
+				PRODUCT_MODULE_NAME = CFSpeedWidgets;
+				PRODUCT_NAME = "Edge Speed Widgets";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
 		283CF1E2EA5119CAE4A4DF3F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -628,6 +848,29 @@
 				TEST_TARGET_NAME = "CFSpeed-tvOS";
 			};
 			name = Debug;
+		};
+		757CB0559CD748D18ADD7F22 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = App/CFSpeedWidgets/CFSpeedWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 3MQ39BXGKV;
+				INFOPLIST_FILE = App/CFSpeedWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.aashishvanand.speed.widgets;
+				PRODUCT_MODULE_NAME = CFSpeedWidgets;
+				PRODUCT_NAME = "Edge Speed Widgets";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
 		};
 		7960330FF8167A0B785F2715 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -753,6 +996,31 @@
 			};
 			name = Release;
 		};
+		A9C31B75AA7479F937B9B809 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "App/CFSpeedWidgets-macOS/CFSpeedWidgets-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 3MQ39BXGKV;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = "App/CFSpeedWidgets-macOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = me.aashishvanand.speed.widgets;
+				PRODUCT_MODULE_NAME = CFSpeedWidgets;
+				PRODUCT_NAME = "Edge Speed Widgets";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
 		AC6A83BBFA10DE6C986CB75D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -821,6 +1089,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/CFSpeed/CFSpeed.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 3MQ39BXGKV;
@@ -838,10 +1107,34 @@
 			};
 			name = Debug;
 		};
+		D9DAB840C7A99F2C048785D2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = App/CFSpeedWidgets/CFSpeedWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 3MQ39BXGKV;
+				INFOPLIST_FILE = App/CFSpeedWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.aashishvanand.speed.widgets;
+				PRODUCT_MODULE_NAME = CFSpeedWidgets;
+				PRODUCT_NAME = "Edge Speed Widgets";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		E2A808F1FE6BAFA0BF99E87D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/CFSpeed/CFSpeed.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 3MQ39BXGKV;
@@ -951,6 +1244,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		393C1A4E45E0293DED22090D /* Build configuration list for PBXNativeTarget "CFSpeedWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D9DAB840C7A99F2C048785D2 /* Debug */,
+				757CB0559CD748D18ADD7F22 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		4225C7C40A28AA2B704966FE /* Build configuration list for PBXNativeTarget "CFSpeedMacUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -1005,6 +1307,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		E29461DBCD64AF43D4875AE3 /* Build configuration list for PBXNativeTarget "CFSpeedWidgets-macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A9C31B75AA7479F937B9B809 /* Debug */,
+				2385865220BE07C98ADC739D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		F8795A8EF1CF99275B4C7350 /* Build configuration list for PBXNativeTarget "CFSpeed-macOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -1029,6 +1340,14 @@
 			productName = CFSpeedKit;
 		};
 		8DBE1112C131A97A8DEB1DC3 /* CFSpeedKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CFSpeedKit;
+		};
+		9568BF226EA49E2A5C5A89BC /* CFSpeedKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CFSpeedKit;
+		};
+		BFED2EC72FC15C9396103F85 /* CFSpeedKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CFSpeedKit;
 		};

@@ -564,11 +564,16 @@ public enum HistoryStore {
     /// costs history rather than crashing the app.
     @MainActor
     public static let container: ModelContainer = {
-        let url = ModelConfiguration(cloudKitDatabase: .none).url
-        if let container = openRecovering(at: url) { return container }
+        if let container = openRecovering(at: storeURL) { return container }
         HistoryHealth.shared.isUsingTemporaryStore = true
         return previewContainer()
     }()
+
+    /// In the app's own container. By default SwiftData uses the app group's
+    /// as soon as the app has one, which would leave history behind.
+    static var storeURL: URL {
+        ModelConfiguration(groupContainer: .none, cloudKitDatabase: .none).url
+    }
 
     /// Opens (migrating if needed) the store at `url`.
     static func open(at url: URL) throws -> ModelContainer {
@@ -837,6 +842,7 @@ public enum HistoryStore {
         do {
             try context.save()
             HistoryHealth.shared.lastError = nil
+            shareLatest(in: context)
             return true
         } catch {
             logger.error("Saving history failed: \(error.localizedDescription, privacy: .public)")

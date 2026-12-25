@@ -87,6 +87,41 @@ final class AccessibilityUITests: XCTestCase {
         }
     }
 
+    /// A start asked for by the Control Center control goes through the same
+    /// checks as the button. The privacy notice, unread here, comes first, so
+    /// no test runs.
+    func testAStartFromTheControlShowsThePrivacyNotice() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-requestStartAfter", "0", "-startsAutomatically", "NO", "-acknowledgedSpeedTestPrivacy", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
+        app.buttons["Not Now"].tap()
+        XCTAssertTrue(app.buttons["Start Test"].waitForExistence(timeout: 5))
+        // Asked once, not again.
+        XCTAssertFalse(app.buttons["Continue"].waitForExistence(timeout: 2))
+    }
+
+    func testAStartFromTheControlClosesHistoryFirst() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "history", "-requestStartAfter", "10", "-acknowledgedSpeedTestPrivacy", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Clear All"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Clear All"].exists)
+    }
+
+    func testAStartFromTheControlReplacesTheNoticeOpenedToRead() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "result", "-requestStartAfter", "14", "-acknowledgedSpeedTestPrivacy", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Options"].waitForExistence(timeout: 10))
+        app.buttons["Options"].tap()
+        app.buttons["Privacy and Speed Test"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 20))
+    }
+
     func testBothDirectionsIsAnOptionButNotForLightTests() {
         for (mode, isEnabled) in [("full", true), ("light", false)] {
             let app = launch("result", extraArguments: ["-testMode", mode])
