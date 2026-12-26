@@ -40,6 +40,35 @@ struct IPVersionTests {
         }
     }
 
+    /// Whether this machine can connect to itself over IPv6 by name. A
+    /// simulator on a host without IPv6, such as GitHub's, can't. Asked without
+    /// the code under test, which has to agree.
+    private static func hasIPv6() async throws -> Bool {
+        let server = try LocalServer(host: nil, reply: nil)
+        defer { server.listener.cancel() }
+        let port = try #require(await server.start().port)
+        let parameters = NWParameters.tcp
+        (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v6
+        let connection = NWConnection(host: "localhost", port: NWEndpoint.Port(rawValue: UInt16(port))!, using: parameters)
+        defer { connection.cancel() }
+        let connects = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let once = OneShot()
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready: if once.claim() { continuation.resume(returning: true) }
+                case .waiting, .failed, .cancelled: if once.claim() { continuation.resume(returning: false) }
+                default: break
+                }
+            }
+            connection.start(queue: .global())
+        }
+        #if os(macOS)
+        // Works even on those hosts, so the IPv6 half is always tested here.
+        #expect(connects)
+        #endif
+        return connects
+    }
+
     private static let ok = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nServer-Timing: cfSpeedWorker;dur=0\r\n\r\n"
 
     private func measure(host: NWEndpoint.Host?, reply: String?, budget: Duration = .seconds(4)) async throws -> IPVersionComparison {
@@ -51,7 +80,7 @@ struct IPVersionTests {
     @Test func measuresBoth() async throws {
         let result = try await measure(host: nil, reply: Self.ok)
         #expect(result.ipv4Ms != nil)
-        #expect(result.ipv6Ms != nil)
+        #expect(try await (result.ipv6Ms != nil) == Self.hasIPv6())
     }
 
     @Test("A version the server can't be reached over is unavailable, and quickly")
@@ -62,14 +91,14 @@ struct IPVersionTests {
         #expect(only4.ipv6Ms == nil)
         let only6 = try await measure(host: "::1", reply: Self.ok, budget: .seconds(20))
         #expect(only6.ipv4Ms == nil)
-        #expect(only6.ipv6Ms != nil)
+        #expect(try await (only6.ipv6Ms != nil) == Self.hasIPv6())
         #expect((ContinuousClock.now - started).timeInterval < 8)
     }
 
     @Test("Subtracts the server's own time, never below zero")
     func serverTime() async throws {
         let result = try await measure(host: nil, reply: "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nServer-Timing: cfSpeedWorker;dur=60000\r\n\r\n")
-        #expect(result == IPVersionComparison(ipv4Ms: 0, ipv6Ms: 0))
+        #expect(try await result == IPVersionComparison(ipv4Ms: 0, ipv6Ms: Self.hasIPv6() ? 0 : nil))
     }
 
     @Test("A refusal isn't a measurement")

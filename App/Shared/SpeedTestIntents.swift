@@ -65,8 +65,8 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
             uploadMbps: result.uploadMbps,
             latencyMs: result.idleLatency.medianMs,
             jitterMs: result.idleLatency.jitterMs,
-            connection: connectionType.displayName,
-            testType: result.mode.displayName,
+            connection: connectionType.exportName,
+            testType: result.mode.exportName,
             date: result.date
         )
     }
@@ -78,8 +78,8 @@ struct SpeedTestMeasurement: AppEntity, Sendable {
             uploadMbps: entry.uploadMbps,
             latencyMs: entry.pingMs,
             jitterMs: entry.jitterMs,
-            connection: entry.connectionType.displayName,
-            testType: entry.testMode.displayName,
+            connection: entry.connectionType.exportName,
+            testType: entry.testMode.exportName,
             date: entry.date
         )
     }

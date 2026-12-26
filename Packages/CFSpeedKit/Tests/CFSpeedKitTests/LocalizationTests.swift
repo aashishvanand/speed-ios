@@ -30,4 +30,10 @@ struct LocalizationTests {
         }
         #expect(found > 20)
     }
+
+    /// Changing one breaks shortcuts that compare it, or readers of the CSV.
+    @Test func exportNamesStayTheSame() {
+        #expect([ConnectionType.wifi, .cellular, .wiredEthernet, .other, .unknown].map(\.exportName) == ["Wi-Fi", "Cellular", "Ethernet", "Other", "Unknown"])
+        #expect([TestMode.full, .light, .singleConnection].map(\.exportName) == ["Full", "Light", "Single Connection"])
+    }
 }

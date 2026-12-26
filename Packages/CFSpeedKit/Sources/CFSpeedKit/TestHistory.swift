@@ -23,6 +23,18 @@ public enum ConnectionType: String, Codable, Sendable {
         case .unknown: return String(localized: "Unknown")
         }
     }
+
+    /// For the CSV export and Shortcuts, where files and shortcuts depend on
+    /// the exact text. Always English, unlike `displayName`.
+    public var exportName: String {
+        switch self {
+        case .wifi: return "Wi-Fi"
+        case .cellular: return "Cellular"
+        case .wiredEthernet: return "Ethernet"
+        case .other: return "Other"
+        case .unknown: return "Unknown"
+        }
+    }
 }
 
 /// A locally persisted record of one completed speed test. Always the
