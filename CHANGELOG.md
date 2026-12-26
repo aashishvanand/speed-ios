@@ -54,6 +54,11 @@ store "What's New" text stays "First release."
   stays on until you change it. Export still includes every result.
 - **Results can be named**, such as "Living room". The name shows in History
   and in a new `name` column in the CSV export.
+- **Ready for translation.** The status lines, error messages and labels put
+  together while the app runs are now in the String Catalog. The CSV export
+  and the values Shortcuts returns stay in English. Siri phrases have a catalog
+  of their own, and on Apple TV a long title no longer runs under the buttons.
+  Nothing changes in English.
 - **Cancelling a test brings back the last result** instead of leaving an
   empty screen.
 - **Deleting a result from History can be undone** for a few seconds.

@@ -21,6 +21,16 @@ public enum TestMode: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
+        case .full: return String(localized: "Full")
+        case .light: return String(localized: "Light")
+        case .singleConnection: return String(localized: "Single Connection")
+        }
+    }
+
+    /// For Shortcuts, which can compare the exact text. Always English, unlike
+    /// `displayName`. (The CSV export has its own names: the raw values.)
+    public var exportName: String {
+        switch self {
         case .full: return "Full"
         case .light: return "Light"
         case .singleConnection: return "Single Connection"

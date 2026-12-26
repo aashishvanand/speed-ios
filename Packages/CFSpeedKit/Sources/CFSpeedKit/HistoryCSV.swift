@@ -82,7 +82,7 @@ public enum HistoryCSV {
             let quality = entry.quality
             self.init(
                 date: entry.date,
-                connection: entry.connectionType.displayName,
+                connection: entry.connectionType.exportName,
                 downloadMbps: entry.downloadMbps,
                 uploadMbps: entry.uploadMbps,
                 latencyMs: entry.pingMs,

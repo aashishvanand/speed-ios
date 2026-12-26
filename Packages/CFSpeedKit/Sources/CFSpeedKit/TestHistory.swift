@@ -16,6 +16,18 @@ public enum ConnectionType: String, Codable, Sendable {
 
     public var displayName: String {
         switch self {
+        case .wifi: return String(localized: "Wi-Fi")
+        case .cellular: return String(localized: "Cellular")
+        case .wiredEthernet: return String(localized: "Ethernet")
+        case .other: return String(localized: "Other")
+        case .unknown: return String(localized: "Unknown")
+        }
+    }
+
+    /// For the CSV export and Shortcuts, where files and shortcuts depend on
+    /// the exact text. Always English, unlike `displayName`.
+    public var exportName: String {
+        switch self {
         case .wifi: return "Wi-Fi"
         case .cellular: return "Cellular"
         case .wiredEthernet: return "Ethernet"
